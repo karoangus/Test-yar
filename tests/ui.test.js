@@ -497,6 +497,25 @@ test('سناریو ۱۴: آمار زمان و توقف‌ها در صفحهٔ ن
   await settle();
   assert.equal($$('.review-row').filter((r) => !r.hidden).length, 4);
 
+  // فیلتر ترکیبی «غلط + نزده»: هر دو دسته همزمان، به ترتیب شمارهٔ سوال
+  click($$('.segmented-btn').find((b) => b.textContent.includes('غلط + نزده')));
+  await settle();
+  const combined = $$('.review-row').filter((r) => !r.hidden);
+  assert.equal(combined.length, 2, 'یک غلط + یک نزده با هم نمایش داده می‌شوند');
+  assert.deepEqual(
+    combined.map((r) => r.dataset.status),
+    ['wrong', 'unanswered'],
+    'غلط و نزده با هم و به ترتیب سوال',
+  );
+  assert.deepEqual(
+    combined.map((r) => r.querySelector('.review-index').textContent.trim()),
+    ['۲', '۴'],
+    'ترتیب شمارهٔ سوال‌ها در نمای ترکیبی حفظ می‌شود',
+  );
+  click($$('.segmented-btn').find((b) => b.textContent.trim() === 'همه'));
+  await settle();
+  assert.equal($$('.review-row').filter((r) => !r.hidden).length, 4);
+
   // تکرار آزمون از صفحهٔ نتیجه
   click(buttonWith('.result-actions .btn', 'تکرار آزمون'));
   await settle();
