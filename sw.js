@@ -1,5 +1,5 @@
 /* تست‌یار: پوستهٔ کامل آفلاین، مستقل از مسیر نصب */
-const LP_APP_VERSION = '4.1.2';
+const LP_APP_VERSION = '4.2.0';
 const CACHE_NAME = `testyar-v${LP_APP_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_NAME}-runtime`;
 const NETWORK_TIMEOUT_MS = 4000;

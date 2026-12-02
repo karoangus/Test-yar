@@ -20,6 +20,7 @@ import { formatRange } from '../../core/format.js';
 
 const REVIEW_FILTERS = [
   { value: 'all', label: 'همه' },
+  { value: 'wrong-unanswered', label: 'غلط + نزده' },
   { value: 'wrong', label: 'غلط‌ها' },
   { value: 'unanswered', label: 'نزده‌ها' },
   { value: 'correct', label: 'درست‌ها' },
@@ -123,11 +124,22 @@ export function resultView({ rootEl, store, navigate, exam }) {
     const reviewList = h('ul', { class: 'review-list' }, reviewRows);
     const emptyReview = h('p', { class: 'hint', hidden: filter === 'all' }, 'موردی در این دسته نیست.');
 
+    function matchesFilter(status) {
+      if (filter === 'all') return true;
+      // «غلط + نزده»: هر دو دسته با هم، به ترتیب شمارهٔ سوال
+      if (filter === 'wrong-unanswered') {
+        return status === QUESTION_STATUS.WRONG || status === QUESTION_STATUS.UNANSWERED;
+      }
+      return status === filter;
+    }
+
     function applyFilter(next) {
       filter = next;
       let visible = 0;
+      // ردیف‌ها از perQuestion ساخته شده‌اند و از قبل به ترتیب شمارهٔ سوال‌اند؛
+      // فقط نمایش/پنهان‌کردن انجام می‌شود تا ترتیب حفظ بماند.
       for (const row of reviewList.children) {
-        const match = filter === 'all' || row.dataset.status === filter;
+        const match = matchesFilter(row.dataset.status);
         row.hidden = !match;
         if (match) visible += 1;
       }
