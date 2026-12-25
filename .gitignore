@@ -1,3 +1,15 @@
 node_modules/
 *.log
 .DS_Store
+
+# خروجی وب برای Capacitor و مصنوعات بیلد
+dist/
+out/
+
+# کلید امضای اندروید — هرگز commit نشوند (docs/android-release.md)
+*.keystore
+*.jks
+key.properties
+android/key.properties
+android/app/release.keystore
+release-signing/

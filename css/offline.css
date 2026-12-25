@@ -8,3 +8,8 @@
 html.lp-perf *, html.lp-perf *::before, html.lp-perf *::after { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
 .offline-card { border: 1px solid #8888; border-radius: 16px; }
 .offline-status { line-height: 1.8; }
+
+/* پوستهٔ اندروید (Capacitor): کارت‌های اعلان/به‌روزرسانی — در وب هرگز ساخته نمی‌شوند */
+.shell-card { border-top:1px solid #8885; margin-top:1rem; padding-top:1rem; }
+.shell-card h3 { margin:.2rem 0 .5rem; }
+.shell-status { line-height:1.9; }
