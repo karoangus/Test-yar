@@ -187,6 +187,9 @@ jobs:
       - name: Create or update release v<version>
         env:
           GH_TOKEN: ${{ github.token }}
+          # این job checkout ندارد؛ مخزن باید صریح به gh داده شود وگرنه
+          # gh release با خطای not a git repository متوقف می‌شود.
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
           SIGNED: ${{ needs.android.outputs.signed }}
           APK_NAME: ${{ needs.android.outputs.apk_name }}
@@ -210,6 +213,13 @@ jobs:
           } > /tmp/release-notes.md
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "انتشار v$VERSION وجود دارد؛ APK جایگزین (clobber) و notes به‌روز می‌شود."
+            # APK قبلی با نام متفاوت (مثلاً debug قبلی) حذف می‌شود تا فقط فایل تازه بماند.
+            EXISTING=$(gh release view "v$VERSION" --json assets --jq '.assets[].name' || true)
+            for ASSET in $EXISTING; do
+              if [ "$ASSET" != "$APK_NAME" ]; then
+                gh release delete-asset "v$VERSION" "$ASSET" --yes || true
+              fi
+            done
             gh release upload "v$VERSION" "$APK" --clobber
             gh release edit "v$VERSION" --title "تست‌یار v$VERSION" --notes-file /tmp/release-notes.md
           else
