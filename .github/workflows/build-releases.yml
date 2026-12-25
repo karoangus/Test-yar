@@ -107,10 +107,14 @@ jobs:
           unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
           mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
           export ANDROID_SDK_ROOT="$SDK_ROOT"
+          export ANDROID_HOME="$SDK_ROOT"
           export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools:$PATH"
           yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          # تصویر runner از قبل ANDROID_HOME=/usr/local/lib/android/sdk دارد و AGP
+          # جدید با دو مسیر متفاوت SDK خطا می‌دهد؛ هر دو را روی SDK دستی یکی می‌کنیم.
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
       - run: npm ci
       - name: Stage web output (dist)
