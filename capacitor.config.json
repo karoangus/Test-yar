@@ -1,0 +1,9 @@
+{
+  "appId": "com.karoangus.testyar",
+  "appName": "تست‌یار",
+  "webDir": "dist",
+  "server": {},
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,5 +1,5 @@
 /* تست‌یار: پوستهٔ کامل آفلاین، مستقل از مسیر نصب */
-const LP_APP_VERSION = '4.2.0';
+const LP_APP_VERSION = '4.3.0';
 const CACHE_NAME = `testyar-v${LP_APP_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_NAME}-runtime`;
 const NETWORK_TIMEOUT_MS = 4000;
@@ -12,6 +12,7 @@ const SHELL = [
   './assets/fonts/Vazirmatn-Medium.woff2', './assets/fonts/Vazirmatn-Bold.woff2',
   `./src/styles/app.css?v=${LP_APP_VERSION}`, `./css/offline.css?v=${LP_APP_VERSION}`,
   `./src/main.js?v=${LP_APP_VERSION}`, `./js/offline.js?v=${LP_APP_VERSION}`,
+  `./js/shell-notifications.js?v=${LP_APP_VERSION}`, `./js/shell-update.js?v=${LP_APP_VERSION}`,
   './src/core/format.js', './src/core/scoring.js', './src/core/timer.js',
   './src/core/model.js', './src/core/storage.js', './src/core/store.js',
   './src/ui/dom.js', './src/ui/theme.js', './src/ui/keyboard.js', './src/ui/components.js',
