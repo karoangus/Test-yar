@@ -112,6 +112,11 @@ export function createDragScroll(options = {}) {
     : DRAG_SENSITIVITY;
   const root = doc.documentElement;
   const view = doc.defaultView ?? win;
+  // ریشهٔ باگ v4.6.1: با preventDefault روی `pointerdown` کروم رویداد
+  // سازگاریِ `mousedown` را اصلاً نمی‌فرستد، پس درگ با ماوس هرگز شروع نمی‌شد
+  // («کلا کار نمی‌کند»). اکنون خودِ رویدادهای pointer منبع اصلی درگ‌اند و
+  // ماوس فقط پشتیبان و مسدودکننده است.
+  const hasPointer = options.pointerEvents ?? (typeof win.PointerEvent === 'function');
 
   let drag = null; // { origin, startX, startY, lastX, lastY, active, target, carrying }
   const carry = { x: 0, y: 0 };
@@ -238,17 +243,14 @@ export function createDragScroll(options = {}) {
 
   const isRightButton = (event) => event.button === 2 || (event.button === undefined && (event.buttons & 2) === 2);
 
-  function onPointerDown(event) {
-    if (!isRightButton(event)) return;
-    blockEvent(event);
-  }
-
-  function onMouseDown(event) {
-    if (event.button !== 2) return; // فقط راست‌کلیک
+  /** شروع درگ (منبع: pointer یا mouse) */
+  function beginDrag(event, source) {
+    if (event.button !== 2) return false; // فقط راست‌کلیک
     blockEvent(event);
     carry.x = 0;
     carry.y = 0;
     drag = {
+      source,
       origin: event.target,
       startX: event.clientX,
       startY: event.clientY,
@@ -257,9 +259,11 @@ export function createDragScroll(options = {}) {
       active: false,
       target: undefined, // هنوز انتخاب نشده
     };
+    return true;
   }
 
-  function onMouseMove(event) {
+  /** حرکت درگ (مشترک بین pointer و mouse) */
+  function moveDrag(event) {
     if (!drag) return;
     // اگر دکمهٔ راست در همین لحظه فشرده نیست (رها شده بیرون از پنجره) تمام کن.
     if (typeof event.buttons === 'number' && (event.buttons & 2) === 0) {
@@ -291,11 +295,46 @@ export function createDragScroll(options = {}) {
     }
   }
 
-  function onMouseUp(event) {
+  /** پایان درگ (مشترک) */
+  function endDrag(event) {
     if (!drag) return;
-    if (event && typeof event.button === 'number' && event.button !== 2) return;
+    const isCancel = event?.type === 'pointercancel';
+    if (!isCancel && event && typeof event.button === 'number' && event.button !== 2) return;
     blockEvent(event);
     finish();
+  }
+
+  // ── رویدادهای Pointer (مسیر اصلی در مرورگرها/الکترون) ──────────────────────
+  function onPointerDown(event) {
+    if (!hasPointer) return;
+    beginDrag(event, 'pointer');
+  }
+  function onPointerMove(event) {
+    if (drag?.source !== 'pointer') return;
+    moveDrag(event);
+  }
+  function onPointerUp(event) {
+    if (drag?.source !== 'pointer') return;
+    endDrag(event);
+  }
+
+  // ── رویدادهای Mouse (پشتیبان؛ و مسدودکردن راست‌کلیک برای هندلرهای برنامه) ─
+  function onMouseDown(event) {
+    if (event.button !== 2) return; // فقط راست‌کلیک
+    blockEvent(event);
+    // اگر موتور pointer دارد ولی pointerdown نرسیده باشد (یا مرورگری آن را
+    // نادیده بگیرد) با رویداد ماوس ادامه می‌دهیم: پشتیبان، بدون اسکرول تکراری
+    // چون فقط یک درگ فعال هم‌زمان وجود دارد.
+    if (hasPointer && drag) return;
+    beginDrag(event, 'mouse');
+  }
+  function onMouseMove(event) {
+    if (drag?.source !== 'mouse') return;
+    moveDrag(event);
+  }
+  function onMouseUp(event) {
+    if (drag?.source !== 'mouse') return;
+    endDrag(event);
   }
 
   function onContextMenu(event) {
@@ -326,6 +365,9 @@ export function createDragScroll(options = {}) {
 
   const removers = [
     add('pointerdown', onPointerDown),
+    add('pointermove', onPointerMove),
+    add('pointerup', onPointerUp),
+    add('pointercancel', onPointerUp),
     add('mousedown', onMouseDown),
     add('mousemove', onMouseMove),
     add('mouseup', onMouseUp),

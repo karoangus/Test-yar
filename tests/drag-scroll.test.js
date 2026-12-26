@@ -1,6 +1,6 @@
 // تست «راست‌کلیک + درگ = اسکرول» و «هیچ کار دیگری با راست‌کلیک انجام نمی‌شود».
 //
-// پوشش (v4.6.0):
+// پوشش (v4.6.1):
 //  • اسکرول در همه‌جا: روی دکمه، روی متن، روی ناحیهٔ اسکرول‌شو، و وقتی ناحیهٔ
 //    درونی به انتهایش رسیده باشد (ادامه روی صفحه) — همان شکایت «بعضی جاها
 //    نمی‌شود اسکرول کرد».
@@ -280,6 +280,77 @@ test('detach شنونده‌ها را کامل برمی‌دارد (بدون ن�
 
   const event = mouse('contextmenu', D.body, { button: 2, buttons: 0 });
   assert.equal(event.defaultPrevented, false, 'منو هم دیگر بسته نمی‌شود');
+});
+
+test('موتور Pointer: درگ با pointerdown/pointermove کار می‌کند حتی اگر mousedown نیاید', (t) => {
+  // بازسازی ریشهٔ باگ: کروم با preventDefault روی pointerdown، رویداد سازگاری
+  // mousedown را نمی‌فرستد. درگ نباید به mousedown وابسته باشد.
+  class FakePointerEvent extends W.MouseEvent {
+    constructor(type, init = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'mouse';
+    }
+  }
+  W.PointerEvent = FakePointerEvent;
+  t.after(() => { delete W.PointerEvent; });
+
+  const drag = createDragScroll({ win: W, doc: D, sensitivity: 1 });
+  t.after(() => drag.detach());
+  pageScroll.length = 0;
+
+  const btn = D.getElementById('btn');
+  const down = new FakePointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 0 });
+  btn.dispatchEvent(down);
+  assert.equal(drag.state()?.source, 'pointer', 'درگ با pointerdown شروع می‌شود');
+  assert.equal(down.defaultPrevented, true, 'راست‌کلیک برای برنامه مسدود می‌شود');
+
+  btn.dispatchEvent(new FakePointerEvent('pointermove', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 30 }));
+  assert.deepEqual(pageScroll.at(-1), { dx: 0, dy: -30 }, 'حرکت pointer اسکرول می‌کند');
+
+  // ماوسِ سازگاری نباید دوباره همان حرکت را اعمال کند (اسکرول مضاعف)
+  btn.dispatchEvent(new W.MouseEvent('mousemove', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 30 }));
+  assert.equal(pageScroll.length, 1, 'بدون اسکرول تکراری');
+
+  btn.dispatchEvent(new FakePointerEvent('pointerup', { bubbles: true, cancelable: true, button: 2, buttons: 0, clientX: 0, clientY: 30 }));
+  assert.equal(drag.isActive(), false, 'pointerup درگ را می‌بندد');
+});
+
+test('موتور Pointer: pointercancel هم درگ را می‌بندد و نشت نمی‌گذارد', (t) => {
+  class FakePointerEvent extends W.MouseEvent {}
+  W.PointerEvent = FakePointerEvent;
+  t.after(() => { delete W.PointerEvent; });
+
+  const drag = createDragScroll({ win: W, doc: D });
+  t.after(() => drag.detach());
+  pageScroll.length = 0;
+  const btn = D.getElementById('btn');
+  btn.dispatchEvent(new FakePointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 0 }));
+  btn.dispatchEvent(new FakePointerEvent('pointermove', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 40 }));
+  btn.dispatchEvent(new FakePointerEvent('pointercancel', { bubbles: true, cancelable: false, button: 2, buttons: 0, clientX: 0, clientY: 40 }));
+  assert.equal(drag.isActive(), false);
+  const count = pageScroll.length;
+  btn.dispatchEvent(new FakePointerEvent('pointermove', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 80 }));
+  assert.equal(pageScroll.length, count, 'پس از pointercancel حرکتی اعمال نمی‌شود');
+});
+
+test('پشتیبان: اگر pointerdown نرسد ولی موتور Pointer داشته باشد، ماوس درگ را انجام می‌دهد', (t) => {
+  class FakePointerEvent extends W.MouseEvent {}
+  W.PointerEvent = FakePointerEvent;
+  t.after(() => { delete W.PointerEvent; });
+
+  const drag = createDragScroll({ win: W, doc: D, sensitivity: 1 });
+  t.after(() => drag.detach());
+  pageScroll.length = 0;
+
+  const btn = D.getElementById('btn');
+  // هیچ pointerdown‌ای نمی‌آید؛ فقط ماوس
+  btn.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 0 }));
+  assert.equal(drag.state()?.source, 'mouse', 'پشتیبان فعال شد');
+  btn.dispatchEvent(new W.MouseEvent('mousemove', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 25 }));
+  assert.deepEqual(pageScroll.at(-1), { dx: 0, dy: -25 }, 'اسکرول انجام می‌شود');
+  btn.dispatchEvent(new W.MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 2, buttons: 0, clientX: 0, clientY: 25 }));
+  assert.equal(drag.isActive(), false);
 });
 
 test('CSS: در طول درگ اسکرول لحظه‌ای است (خنثی‌کردن scroll-behavior: smooth)', () => {

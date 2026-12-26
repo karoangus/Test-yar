@@ -2,7 +2,7 @@ import { canInstall, onInstallAvailable, promptInstall } from '../src/ui/pwa.js'
 import { toast } from '../src/ui/components.js';
 import { isDesktopShell } from './platform.js';
 
-const LP_APP_VERSION = '4.6.0';
+const LP_APP_VERSION = '4.6.1';
 window.LP_APP_VERSION = LP_APP_VERSION;
 const en = document.documentElement.lang.startsWith('en');
 const t = (fa, english) => en ? english : fa;
