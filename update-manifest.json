@@ -1,10 +1,10 @@
 {
-  "version": "4.4.0",
-  "apkUrl": "https://github.com/karoangus/Test-yar/releases/download/v4.4.0/testyar-4.4.0.apk",
+  "version": "4.5.0",
+  "apkUrl": "https://github.com/karoangus/Test-yar/releases/download/v4.5.0/testyar-4.5.0.apk",
   "desktop": {
-    "version": "4.4.0",
-    "fileName": "TestYar-Setup-4.4.0.exe",
-    "url": "https://github.com/karoangus/Test-yar/releases/download/v4.4.0/TestYar-Setup-4.4.0.exe",
+    "version": "4.5.0",
+    "fileName": "TestYar-Setup-4.5.0.exe",
+    "url": "https://github.com/karoangus/Test-yar/releases/download/v4.5.0/TestYar-Setup-4.5.0.exe",
     "releasesUrl": "https://github.com/karoangus/Test-yar/releases/latest"
   },
   "notes": "نسخهٔ اندروید (APK) و ویندوز (EXE) تست‌یار. نصب روی نسخهٔ قبلی با همان کلید امضا/همان شناسه، داده‌های روی دستگاه را حفظ می‌کند.",

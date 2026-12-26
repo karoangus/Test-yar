@@ -1,7 +1,9 @@
 // تست سرتاسری پوستهٔ دسکتاپ با jsdom — همان ماژول واقعی مرورگر، بدون Electron.
-// پوشش: بی‌اثری در مرورگر، ساخت کارت‌ها، هفت وضعیت آپدیت، دکمهٔ دانلود دستی،
-// دکمهٔ آپدیت مستقیم، دکمهٔ اعلان آزمایشی (+fallback اعلان وب)، و موتور
-// یادآور پایان آزمون با پنجرهٔ رحمت/dedup/پاک‌سازی کلیدهای قدیمی.
+//
+// یادداشت تغییر (v4.5.0): کارت اعلان، دکمهٔ «ارسال اعلان آزمایشی»، fallback اعلان
+// وب و موتور یادآور پایان آزمون به‌درخواست کاربر کامل حذف شدند؛ پس تست‌هایشان هم
+// حذف شده‌اند (قابلیت حذف شده، نه اینکه تست با کد ناسازگار باشد). این فایل الان
+// فقط کارت به‌روزرسانی و دکمه‌هایش را می‌سنجد و مطمئن می‌شود اعلان برنگشته است.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,24 +30,12 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 const mod = await import('../js/desktop-shell.js');
 
-const MIN = 60_000;
-const T0 = 1_700_000_000_000;
-let clock = T0;
-
-function exam({ id = 'e1', name = 'آزمون ریاضی', startedAt = clock, durationMinutes = 30, status = 'in_progress' } = {}) {
-  return { id, name, status, startedAt, durationMinutes, pausedAt: null, pausedTotalMs: 0 };
-}
-
 function fakeBridge(options = {}) {
-  const calls = { openExternal: [], nativeNotify: [], checks: 0, downloads: 0, installs: 0 };
+  const calls = { openExternal: [], checks: 0, downloads: 0, installs: 0 };
   let stateCallback = null;
   const api = {
     isDesktop: true,
     getInfo: async () => ({ version: '1.2.3', installerUrl: 'https://github.com/karoangus/Test-yar/releases/download/v1.2.3/TestYar-Setup-1.2.3.exe' }),
-    nativeNotify: async (payload) => {
-      calls.nativeNotify.push(payload);
-      return options.notifyResult ?? { shown: true };
-    },
     checkUpdate: async () => {
       calls.checks += 1;
       return { status: 'checking' };
@@ -81,7 +71,7 @@ test('در مرورگر (بدون پل) کاملاً بی‌اثر است و ه�
   assert.equal($('#shell-desktop-notify-card'), null);
 });
 
-test('با پل دسکتاپ کارت‌ها ساخته می‌شوند و init دوباره کارت/تایمر تکراری نمی‌سازد', async () => {
+test('با پل دسکتاپ کارت به‌روزرسانی ساخته می‌شود و init دوباره کارت تکراری نمی‌سازد', async () => {
   bridge = fakeBridge();
   handle = mod.initDesktopShell({
     win: W,
@@ -93,8 +83,10 @@ test('با پل دسکتاپ کارت‌ها ساخته می‌شوند و init 
   await settle();
 
   assert.ok($('#shell-desktop-update-card'), 'کارت به‌روزرسانی');
-  assert.ok($('#shell-desktop-notify-card'), 'کارت اعلان');
-  assert.ok($('#desktop-notify-test'), 'دکمهٔ اعلان آزمایشی');
+  // اعلان‌ها حذف شده‌اند: نه کارت، نه دکمه، نه متد پل.
+  assert.equal($('#shell-desktop-notify-card'), null, 'کارت اعلان نباید ساخته شود');
+  assert.equal($('#desktop-notify-test'), null, 'دکمهٔ اعلان آزمایشی نباید باشد');
+  assert.equal(typeof bridge.api.nativeNotify, 'undefined', 'پل دیگر متد اعلان ندارد');
   assert.equal(bridge.hasSubscriber(), true, 'رندرر در وضعیت آپدیت مشترک می‌شود');
   assert.match($('#desktop-update-version').textContent, /1\.2\.3/, 'نسخهٔ نصب‌شده نمایش داده شود');
 
@@ -183,80 +175,6 @@ test('دانلود دستی بدون لینک، به صفحهٔ انتشارها
   click($('#desktop-update-download'));
   await settle();
   assert.deepEqual(bridge.calls.openExternal, [mod.RELEASES_PAGE_URL]);
-});
-
-test('دکمهٔ اعلان آزمایشی: اول nativeNotify، بدون آن fallback اعلان وب', async () => {
-  bridge.calls.nativeNotify.length = 0;
-  click($('#desktop-notify-test'));
-  await settle();
-  assert.equal(bridge.calls.nativeNotify.length, 1);
-  assert.match(bridge.calls.nativeNotify[0].title, /اعلان آزمایشی/);
-
-  // حالت دوم: main اعلان نمی‌دهد (مثلاً اجازهٔ ویندوز بسته است) → اعلان وب
-  const blocked = fakeBridge({ notifyResult: { shown: false, reason: 'unsupported' } });
-  const created = [];
-  class FakeNotification {
-    static permission = 'granted';
-    constructor(title, options) {
-      created.push({ title, options });
-    }
-  }
-  W.Notification = FakeNotification;
-
-  const result = await mod.notifyWithFallback({
-    api: blocked.api,
-    win: W,
-    payload: { title: 'x', body: 'y', tag: 't' },
-  });
-  assert.equal(result.ok, true);
-  assert.equal(result.channel, 'web');
-  assert.equal(created.length, 1);
-  assert.equal(created[0].title, 'x');
-  delete W.Notification;
-});
-
-test('یادآور: پنجرهٔ رحمت، dedup هر رخداد و پاک‌سازی کلیدهای قدیمی', async () => {
-  const storage = { data: new Map(), getItem(k) { return this.data.get(k) ?? null; }, setItem(k, v) { this.data.set(k, v); } };
-  const sent = [];
-  const notify = async (payload, item) => {
-    sent.push({ payload, item });
-    return { ok: true };
-  };
-
-  // آزمون ۳۰ دقیقه‌ای که ۵ دقیقه پیش تمام شده → اعلان دیرهنگام
-  const ended = exam({ startedAt: T0, durationMinutes: 30 });
-  const first = await mod.runReminderPass({ exams: [ended], now: T0 + 35 * MIN, storage, notify });
-  assert.equal(first.sent.length, 1, 'رخداد داخل پنجرهٔ ۱۵ دقیقه‌ای باید اعلان بدهد');
-  assert.match(sent[0].payload.title, /پایان زمان آزمون/);
-  assert.match(sent[0].payload.body, /۵ دقیقه پیش تمام شد/);
-  assert.match(sent[0].payload.tag, /^exam-end:/, 'تگ یکتا برای dedup در main');
-
-  const second = await mod.runReminderPass({ exams: [ended], now: T0 + 36 * MIN, storage, notify });
-  assert.equal(second.sent.length, 0, 'همان رخداد دوباره اعلان نمی‌شود');
-  assert.equal(sent.length, 1);
-
-  // رخداد خیلی قدیمی (بیش از ۱۵ دقیقه) نباید زنگ بزند
-  const stale = await mod.runReminderPass({ exams: [exam({ id: 'e2', startedAt: T0 })], now: T0 + 30 * MIN + 60 * MIN, storage, notify });
-  assert.equal(stale.sent.length, 0);
-
-  // آزمون در جریان با پایان آینده: فقط شمارش می‌شود، نه اعلان
-  const future = await mod.runReminderPass({ exams: [exam({ id: 'e3', startedAt: T0 + 60 * MIN })], now: T0 + 60 * MIN + MIN, storage, notify });
-  assert.equal(future.sent.length, 0);
-  assert.equal(future.upcoming, 1, 'آزمون در حال اجرا باید در فهرست انتظار باشد');
-
-  // پاک‌سازی کلیدهای کهنه
-  const keys = [
-    mod.reminderKeyFor('old', T0 - 3 * 24 * 60 * MIN),
-    mod.reminderKeyFor('recent', T0 - 60 * MIN),
-    'کلید-نامربوط',
-    'testyar.desktop.reminder.v1:notanumber:x',
-  ];
-  const pruned = mod.pruneReminderKeys(keys, T0);
-  assert.deepEqual(pruned, [mod.reminderKeyFor('recent', T0 - 60 * MIN)]);
-
-  // ذخیره‌سازی: کلیدها JSON می‌مانند و بین پاس‌ها حفظ می‌شوند
-  const raw = storage.getItem(mod.REMINDER_STORAGE_KEY);
-  assert.ok(Array.isArray(JSON.parse(raw)), 'کلیدها در localStorage ذخیره شوند');
 });
 
 test('پایان کار: توقف موتور، پاک‌شدن شنونده‌ها و امکان init دوباره', async () => {

@@ -11,24 +11,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = Object.freeze({
   getInfo: 'app:get-info',
-  notify: 'notify:show',
   checkUpdate: 'update:check',
   downloadUpdate: 'update:download',
   installUpdate: 'update:install',
   openExternal: 'shell:open-external',
   updateState: 'update:state',
 });
-
-/** فقط دادهٔ سادهٔ مجاز از رندرر به main برود (بدون تابع/شیء ناشناس). */
-function cleanNotification(payload) {
-  if (!payload || typeof payload !== 'object') return { title: '', body: '' };
-  return {
-    title: typeof payload.title === 'string' ? payload.title.slice(0, 200) : '',
-    body: typeof payload.body === 'string' ? payload.body.slice(0, 1200) : '',
-    tag: typeof payload.tag === 'string' ? payload.tag.slice(0, 80) : '',
-    silent: payload.silent === true,
-  };
-}
 
 const stateListeners = new Set();
 
@@ -48,8 +36,6 @@ contextBridge.exposeInMainWorld('testyarDesktop', {
   platform: 'electron',
 
   getInfo: () => ipcRenderer.invoke(CHANNELS.getInfo),
-
-  nativeNotify: (payload) => ipcRenderer.invoke(CHANNELS.notify, cleanNotification(payload)),
 
   checkUpdate: () => ipcRenderer.invoke(CHANNELS.checkUpdate),
 

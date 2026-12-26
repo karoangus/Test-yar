@@ -1,24 +1,16 @@
-// ── پوستهٔ دسکتاپ ویندوز (Electron): اعلان و به‌روزرسانی داخل برنامه ──────────
+// ── پوستهٔ دسکتاپ ویندوز (Electron): کارت به‌روزرسانی داخل برنامه ─────────────
 // قرارداد سخت مثل پوستهٔ اندروید: در مرورگر/PWA کاملاً بی‌اثر است؛ اگر پل
 // window.testyarDesktop نباشد (یعنی Electron نیست) init همان اول false برمی‌گردد
 // و هیچ تایمر، شنونده یا کارتی ساخته نمی‌شود.
 //
-// چه چیزی اضافه می‌کند (فقط لایهٔ پوسته، هیچ قابلیت وبی تغییر نمی‌کند):
-//  ۱) اعلان پایان آزمون از main process الکترون (نه اعلان وب)، با پنجرهٔ رحمت
-//     ۱۵ دقیقه‌ای، dedup هر رخداد، تیک ~۱۵ ثانیه‌ای و catch-up روی
-//     focus/visibilitychange/pageshow؛ اپ در tray زنده می‌ماند تا این‌ها کار کنند.
-//  ۲) کارت به‌روزرسانی با هفت وضعیت قراردادی:
-//     idle / checking / available / downloading / ready / error / dl-failed
-//     + دکمهٔ «دانلود نسخه جدید» (باز کردن لینک مستقیم) و
-//     + دکمهٔ «آپدیت مستقیم و کم‌حجم» (دانلود/نصب توسط خود برنامه).
-//  ۳) دکمهٔ «ارسال اعلان آزمایشی» برای تست اعلان ویندوز.
-//
-// باگ‌هایی که از اول رعایت شده‌اند: اعلان تکراری (dedup تگ + کلید هر رخداد)،
-// تایمر تکراری (init یک‌بار + قفل اجرای هم‌زمان)، نشت شنونده (stop واقعی)،
-// و گیر کردن روی ۰٪ (watchdog در main → وضعیت dl-failed).
+// به‌درخواست کاربر، سیستم اعلان (ویندوز و اندروید) کامل حذف شده است؛ این ماژول
+// فقط کارت «نسخهٔ دسکتاپ» را می‌سازد:
+//   • هفت وضعیت: idle / checking / available / downloading / ready / error / dl-failed
+//   • دکمهٔ «دانلود نسخه جدید» (باز کردن لینک مستقیم EXE)
+//   • دکمهٔ «آپدیت مستقیم و کم‌حجم» (دانلود/نصب توسط خود برنامه)
+//   • پیام «نسخه جدید موجود است» و پیام صریح در حالت dl-failed (watchdog در main)
 
-import { createStorageAdapter, loadExams } from '../src/core/storage.js';
-import { planExamNotifications } from './shell-notifications.js';
+import { createStorageAdapter } from '../src/core/storage.js';
 
 /** نام وضعیت‌ها؛ باید عیناً با electron/lib/update-state.js یکی باشد (تست دارد). */
 export const DESKTOP_STATUS = Object.freeze({
@@ -31,157 +23,10 @@ export const DESKTOP_STATUS = Object.freeze({
   DL_FAILED: 'dl-failed',
 });
 
-export const REMINDER_STORAGE_KEY = 'testyar.desktop.reminder.v1';
-/** کلیدهای قدیمی‌تر از ۲ روز هر بار پاک می‌شوند (جلوگیری از باد کردن localStorage). */
-export const REMINDER_TTL_MS = 2 * 24 * 60 * 60_000;
-export const REMINDER_INTERVAL_MS = 15_000;
 export const RELEASES_PAGE_URL = 'https://github.com/karoangus/Test-yar/releases/latest';
 export const MANIFEST_URL = './update-manifest.json';
 
 // ── کمک‌تابع‌های خالص (تست‌پذیر بدون Electron) ───────────────────────────────
-
-/** کلید یکتا برای هر رخداد «پایان آزمون»: آزمون + لحظهٔ پایان. */
-export function reminderKeyFor(examId, endsAt) {
-  return `${REMINDER_STORAGE_KEY}:${endsAt}:${examId}`;
-}
-
-/** فقط کلیدهایی که پایانشان در بازهٔ مجاز است؛ بقیه (کلید قدیمی) حذف می‌شوند. */
-export function pruneReminderKeys(keys, now = Date.now(), maxAgeMs = REMINDER_TTL_MS) {
-  const out = [];
-  for (const key of keys ?? []) {
-    if (typeof key !== 'string' || !key.startsWith(`${REMINDER_STORAGE_KEY}:`)) continue;
-    const endsAt = Number(key.slice(REMINDER_STORAGE_KEY.length + 1).split(':')[0]);
-    if (!Number.isFinite(endsAt)) continue;
-    if (now - endsAt > maxAgeMs) continue;
-    out.push(key);
-  }
-  return out;
-}
-
-/** «آزمون:لحظهٔ پایان» (قالب برنامه‌ریزی) → کلید ذخیره‌شده با پیشوند و تاریخ */
-export function storageKeyFromOccurrence(occurrence) {
-  const text = String(occurrence ?? '');
-  const sep = text.indexOf(':');
-  if (sep < 0) return '';
-  const examId = text.slice(0, sep);
-  const endsAt = Number(text.slice(sep + 1));
-  if (!examId || !Number.isFinite(endsAt)) return '';
-  return reminderKeyFor(examId, endsAt);
-}
-
-/** کلید ذخیره‌شده → «آزمون:لحظهٔ پایان» تا برنامه‌ریز بتواند dedup کند */
-export function occurrenceFromStorageKey(storageKey) {
-  const prefix = `${REMINDER_STORAGE_KEY}:`;
-  if (typeof storageKey !== 'string' || !storageKey.startsWith(prefix)) return '';
-  const rest = storageKey.slice(prefix.length); // «<endsAt>:<examId>»
-  const sep = rest.indexOf(':');
-  if (sep < 0) return '';
-  const endsAt = Number(rest.slice(0, sep));
-  const examId = rest.slice(sep + 1);
-  if (!Number.isFinite(endsAt) || !examId) return '';
-  return `${examId}:${endsAt}`;
-}
-
-export function readReminderKeys(storage) {
-  try {
-    const raw = storage?.getItem?.(REMINDER_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeReminderKeys(keys, storage) {
-  try {
-    const unique = [...new Set(keys)].slice(-400);
-    storage?.setItem?.(REMINDER_STORAGE_KEY, JSON.stringify(unique));
-    return unique;
-  } catch {
-    return [];
-  }
-}
-
-const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
-/** ارقام فارسی برای متن‌های RTL (مثل «۵ دقیقه پیش») */
-export function toPersianDigits(value) {
-  return String(value ?? '').replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)]);
-}
-
-/** متن اعلان پایان آزمون برای یک رخداد (زودرس یا دیررس). */
-export function reminderPayload(item) {
-  const name = item?.name || 'آزمون';
-  const late = Number(item?.lateMinutes) > 0 ? Number(item.lateMinutes) : 0;
-  return {
-    title: '⏰ پایان زمان آزمون',
-    body: late
-      ? `آزمون «${name}» ${toPersianDigits(late)} دقیقه پیش تمام شد. برای مشاهدهٔ نتیجه، تست‌یار را باز کنید.\nExam "${name}" ended ${late} min ago.`
-      : `زمان آزمون «${name}» تمام شد. برای مشاهده و تصحیح، تست‌یار را باز کنید.\nExam "${name}" time is up.`,
-    tag: `exam-end:${item?.key ?? `${item?.examId ?? ''}:${item?.at ?? ''}`}`,
-  };
-}
-
-/**
- * یک پاس کامل یادآورها: برنامه‌ریزی، ارسال موارد تازه، ثبت کلید و پاک‌سازی.
- * تابع notify تزریق می‌شود تا در تست بدون سیستم اعلان اجرا شود.
- */
-export async function runReminderPass(options = {}) {
-  const { exams = [], now = Date.now(), storage = null, notify } = options;
-  // کلیدهای ذخیره‌شده (با پیشوند) → کلید رخداد برای برنامه‌ریز، و پاک‌سازی کهنه‌ها.
-  const stored = pruneReminderKeys(readReminderKeys(storage), now);
-  const notified = new Set(stored.map(occurrenceFromStorageKey).filter(Boolean));
-  const plan = planExamNotifications(exams, now, { allowGrace: true, notifiedKeys: notified });
-
-  const sent = [];
-  for (const item of plan.immediate) {
-    const payload = reminderPayload(item);
-    let ok = true;
-    if (typeof notify === 'function') {
-      const result = await notify(payload, item);
-      ok = result?.ok !== false;
-    }
-    if (ok) {
-      notified.add(item.key);
-      const storageKey = storageKeyFromOccurrence(item.key);
-      if (storageKey) stored.push(storageKey);
-      sent.push(item.key);
-    }
-  }
-  writeReminderKeys(stored, storage);
-  return { sent, upcoming: plan.schedule.length, total: plan.schedule.length + plan.immediate.length };
-}
-
-/**
- * اعلان: اول از main process الکترون (nativeNotify)، اگر نشد اعلان وب.
- * همان قرارداد باگ #۱: هرگز فقط به اعلان وب وابسته نمی‌شویم.
- */
-export async function notifyWithFallback({ api, win, payload }) {
-  let reason = 'no-bridge';
-  try {
-    const result = await api?.nativeNotify?.(payload);
-    if (result?.shown) return { ok: true, channel: 'native', reason: '' };
-    reason = result?.reason ?? 'native-failed';
-  } catch {
-    reason = 'native-error';
-  }
-
-  try {
-    const NotificationCtor = win?.Notification;
-    if (typeof NotificationCtor === 'function') {
-      let permission = NotificationCtor.permission ?? 'default';
-      if (permission === 'default' && typeof NotificationCtor.requestPermission === 'function') {
-        permission = await NotificationCtor.requestPermission();
-      }
-      if (permission === 'granted') {
-        new NotificationCtor(payload.title, { body: payload.body, tag: payload.tag });
-        return { ok: true, channel: 'web', reason };
-      }
-    }
-  } catch {
-    /* fallback شکست خورد؛ پایین گزارش می‌شود */
-  }
-  return { ok: false, channel: 'none', reason };
-}
 
 /** لینک دانلود دستی: وضعیت آپدیت → manifest دسکتاپ → رشتهٔ خالی. */
 export function pickManualUrl(state, manifest) {
@@ -245,22 +90,6 @@ export function initDesktopShell(options = {}) {
 
   const en = String(doc.documentElement?.lang ?? '').startsWith('en');
   const t = (fa, english) => (en ? english : fa);
-  const storage = options.storage ?? safeStorage(win);
-
-  // ── کارت اعلان ───────────────────────────────────────────────────────────
-  const notifyCard = doc.createElement('div');
-  notifyCard.className = 'shell-card';
-  notifyCard.id = 'shell-desktop-notify-card';
-  notifyCard.innerHTML = `
-    <h3>🔔 ${t('اعلان ویندوز', 'Windows notifications')}</h3>
-    <p class="shell-status" id="desktop-notify-status">${t(
-      'یادآور پایان آزمون با اعلان ویندوز کار می‌کند؛ پنجرهٔ برنامه در tray زنده می‌ماند تا یادآورها از دست نروند.',
-      'Exam-end reminders use Windows notifications; the window stays alive in the tray so reminders are not lost.',
-    )}</p>
-    <div class="offline-actions">
-      <button type="button" class="btn btn-ghost" id="desktop-notify-test">🔔 ${t('ارسال اعلان آزمایشی', 'Send test notification')}</button>
-    </div>`;
-  detailsHost(doc).append(notifyCard);
 
   // ── کارت به‌روزرسانی ────────────────────────────────────────────────────
   const updateCard = doc.createElement('div');
@@ -292,16 +121,10 @@ export function initDesktopShell(options = {}) {
   const directBtn = $('desktop-update-direct');
   const installBtn = $('desktop-update-install');
   const releasesBtn = $('desktop-update-releases');
-  const notifyStatusEl = $('desktop-notify-status');
-  const notifyTestBtn = $('desktop-notify-test');
 
   let state = { status: DESKTOP_STATUS.IDLE, version: '', percent: 0, error: '', message: '', manualUrl: '' };
   let manifestCache = null;
   let currentInfo = { version: '' };
-
-  const setNotifyStatus = (text) => {
-    if (notifyStatusEl) notifyStatusEl.textContent = text;
-  };
 
   const setStatus = (text) => {
     if (statusEl) statusEl.textContent = text;
@@ -333,12 +156,12 @@ export function initDesktopShell(options = {}) {
         );
       case DESKTOP_STATUS.ERROR:
         return t(
-          `⚠️ بهروزرسانی ممکن نشد: ${next.error || '—'} می‌توانید از «دانلود نسخه جدید» استفاده کنید.`,
+          `⚠️ به‌روزرسانی ممکن نشد: ${next.error || '—'} می‌توانید از «دانلود نسخه جدید» استفاده کنید.`,
           `⚠️ Update failed: ${next.error || '—'}. Try Download new version.`,
         );
       default:
         return t(
-          'برای دیدن نسخهٔ تازه، «بررسی بهروزرسانی» را بزنید.',
+          'برای دیدن نسخهٔ تازه، «بررسی به‌روزرسانی» را بزنید.',
           'Use Check for updates to look for a new version.',
         );
     }
@@ -349,7 +172,7 @@ export function initDesktopShell(options = {}) {
     setStatus(statusText(state));
     if (versionEl) {
       versionEl.textContent = t(
-        `نسخهٔ نصبشده: ${currentInfo.version || '—'}${state.version ? ` · نسخهٔ موجود: ${state.version}` : ''}`,
+        `نسخهٔ نصب‌شده: ${currentInfo.version || '—'}${state.version ? ` · نسخهٔ موجود: ${state.version}` : ''}`,
         `Installed: ${currentInfo.version || '—'}${state.version ? ` · available: ${state.version}` : ''}`,
       );
     }
@@ -450,66 +273,6 @@ export function initDesktopShell(options = {}) {
     await openExternal(/^https:\/\//.test(url) ? url : RELEASES_PAGE_URL);
   });
 
-  notifyTestBtn?.addEventListener('click', async () => {
-    const result = await notifyWithFallback({
-      api,
-      win,
-      payload: {
-        title: 'تست‌یار — اعلان آزمایشی',
-        body: 'اگر این پیام را می‌بینید، اعلان‌های ویندوز درست کار می‌کنند.',
-        tag: `test-notification:${Date.now()}`,
-      },
-    });
-    setNotifyStatus(
-      result.ok
-        ? t('اعلان آزمایشی ارسال شد. اگر چیزی ندیدید: تنظیمات ویندوز ← سیستم ← اعلان‌ها ← تست‌یار.', 'Test notification sent. If nothing appeared: Windows Settings → System → Notifications → TestYar.')
-        : t('ارسال اعلان ممکن نشد؛ اجازهٔ اعلان ویندوز را بررسی کنید.', 'Could not send a notification; check the Windows notification permission.'),
-    );
-  });
-
-  // ── یادآور پایان آزمون ──────────────────────────────────────────────────
-  let passRunning = false;
-  async function reminderPass() {
-    if (passRunning) return; // جلوگیری از اجرای هم‌زمان و اعلان تکراری
-    passRunning = true;
-    try {
-      const exams = options.loadExams ? options.loadExams() : safeLoadExams();
-      const result = await runReminderPass({
-        exams,
-        now: Date.now(),
-        storage,
-        notify: (payload) => notifyWithFallback({ api, win, payload }),
-      });
-      if (result.sent.length) {
-        setNotifyStatus(
-          t(
-            `اعلان پایان آزمون ارسال شد؛ ${result.upcoming} آزمون در انتظار زمان‌بندی است.`,
-            `Exam-end notification sent; ${result.upcoming} exam(s) pending.`,
-          ),
-        );
-      }
-    } catch {
-      /* یادآور نباید هیچ‌وقت برنامه را بشکند */
-    } finally {
-      passRunning = false;
-    }
-  }
-
-  const timer = win.setInterval(() => {
-    void reminderPass();
-  }, REMINDER_INTERVAL_MS);
-  timer?.unref?.();
-
-  const onVisible = () => {
-    // catch-up: بازگشت از tray/پس‌زمینه نباید یادآور را گم کند
-    if (doc.visibilityState === 'visible') void reminderPass();
-  };
-  const onPageShow = () => void reminderPass();
-  doc.addEventListener('visibilitychange', onVisible);
-  win.addEventListener('focus', onPageShow);
-  win.addEventListener('pageshow', onPageShow);
-  void reminderPass();
-
   // ── اشتراک در وضعیت به‌روزرسانی ─────────────────────────────────────────
   const unsubscribe = api.onUpdateState?.((next) => {
     if (next && typeof next === 'object') render(next);
@@ -532,13 +295,9 @@ export function initDesktopShell(options = {}) {
 
   render({});
 
-  // تابع توقف برای تست/پاک‌سازی (نشت شنونده و تایمر)
+  // تابع توقف برای تست/پاک‌سازی (نشت شنونده)
   return {
     stop() {
-      win.clearInterval(timer);
-      doc.removeEventListener('visibilitychange', onVisible);
-      win.removeEventListener('focus', onPageShow);
-      win.removeEventListener('pageshow', onPageShow);
       try {
         unsubscribe?.();
       } catch {
@@ -550,21 +309,13 @@ export function initDesktopShell(options = {}) {
   };
 }
 
-function safeStorage(win) {
+// ابزار ساخت آداپتور ذخیره‌سازی برای مصرف‌کننده‌های دیگر پوسته (بدون اعلان).
+export function createShellStorage(win = null) {
   try {
-    const candidate = win?.localStorage;
-    if (candidate && typeof candidate.getItem === 'function') return candidate;
+    const backend = win?.localStorage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    return createStorageAdapter(backend ?? undefined);
   } catch {
-    /* دسترسی مسدود (مثلاً حالت خصوصی) */
-  }
-  return null;
-}
-
-function safeLoadExams() {
-  try {
-    return loadExams(createStorageAdapter());
-  } catch {
-    return [];
+    return createStorageAdapter();
   }
 }
 

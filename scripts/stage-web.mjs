@@ -16,7 +16,7 @@ const WEB_DIRS = ['assets', 'css', 'js', 'src'];
 
 // پلاگین‌هایی که پوستهٔ اندروید در runtime نیاز دارد (فقط داخل APK load می‌شوند)
 const VENDOR_PLUGINS = [
-  { name: 'local-notifications', from: 'node_modules/@capacitor/local-notifications/dist/esm' },
+  // اعلان محلی (local-notifications) به‌درخواست کاربر حذف شد؛ پلاگینش هم لازم نیست.
   { name: 'app', from: 'node_modules/@capacitor/app/dist/esm' },
   { name: 'browser', from: 'node_modules/@capacitor/browser/dist/esm' },
 ];

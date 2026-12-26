@@ -6,7 +6,6 @@ import { isAllowedExternalUrl } from './lib/release.js';
 
 export const IPC = Object.freeze({
   getInfo: 'app:get-info',
-  notify: 'notify:show',
   checkUpdate: 'update:check',
   downloadUpdate: 'update:download',
   installUpdate: 'update:install',
@@ -17,7 +16,6 @@ export const IPC = Object.freeze({
 /** نام متدهایی که preload روی window.testyarDesktop می‌گذارد (تست استاتیک هم از همین می‌خواند). */
 export const BRIDGE_METHODS = Object.freeze([
   'getInfo',
-  'nativeNotify',
   'checkUpdate',
   'downloadUpdate',
   'installUpdate',
@@ -32,7 +30,6 @@ export const BRIDGE_METHODS = Object.freeze([
 export function registerIpcHandlers(deps) {
   const {
     ipcMain,
-    notifier,
     updater,
     getInfo = () => ({}),
     openExternal = async () => {},
@@ -48,8 +45,6 @@ export function registerIpcHandlers(deps) {
   };
 
   handle(IPC.getInfo, async () => getInfo());
-
-  handle(IPC.notify, async (_event, payload) => notifier?.show?.(payload) ?? { shown: false, reason: 'no-notifier' });
 
   handle(IPC.checkUpdate, async () => updater?.checkForUpdates?.() ?? { status: 'error' });
 

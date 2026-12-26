@@ -1,116 +1,46 @@
-// تست‌های پوستهٔ اندروید (Capacitor): منطق خالص یادآور پایان آزمون و بررسی به‌روزرسانی.
-// در مرورگر این ماژول‌ها بی‌اثرند؛ اینجا فقط توابع خالصشان در Node آزموده می‌شوند.
+// تست‌های پوستهٔ بومی: تشخیص پلتفرم و بلوک به‌روزرسانی APK (اندروید).
+//
+// یادداشت تغییر (v4.5.0): سیستم اعلان به‌درخواست کاربر کامل حذف شد؛ پس
+// تست‌های یادآور پایان آزمون/زمان‌بندی اعلان هم حذف شده‌اند و این فایل فقط
+// تشخیص پلتفرم و منطق بررسی به‌روزرسانی را می‌سنجد. کد قبلی برنگردانده شده
+// است چون خودِ قابلیت (اعلان) حذف شده، نه اینکه تست با کد ناسازگار باشد.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import {
-  GRACE_MS,
-  isNativeAndroid,
-  notificationIdFor,
-  occurrenceKey,
-  planExamNotifications,
-  readNotifiedKeys,
-} from '../js/shell-notifications.js';
+import { isDesktopShell, isNativeAndroid } from '../js/platform.js';
 import {
   CURRENT_VERSION,
+  MANIFEST_URL,
+  RELEASES_URL,
   checkForUpdate,
   compareVersions,
   isNewerVersion,
 } from '../js/shell-update.js';
 
-const MIN = 60_000;
-// نسخه‌ها نسبی به CURRENT_VERSION ساخته می‌شوند تا بعد از bump هم تست‌ها سبز بمانند.
-const [cvMajor, cvMinor, cvPatch] = CURRENT_VERSION.split('.').map(Number);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const [cvMajor, cvMinor] = CURRENT_VERSION.split('.').map(Number);
 const NEXT_VERSION = `${cvMajor}.${cvMinor + 1}.0`;
 const PREV_VERSION = `${cvMajor}.${cvMinor - 1}.0`;
-const T0 = 1_700_000_000_000;
 
-function timedExam({ id = 'exam-1', name = 'آزمون ریاضی', startedAt = T0, durationMinutes = 30, status = 'in_progress', pausedAt = null, pausedTotalMs = 0 } = {}) {
-  return { id, name, status, startedAt, durationMinutes, pausedAt, pausedTotalMs };
-}
-
-test('inert in browser: without Capacitor bridge the shell stays off', () => {
+test('inert in browser: بدون پل Capacitor/Electron همه‌چیز خاموش است', () => {
   assert.equal(isNativeAndroid(null), false);
   assert.equal(isNativeAndroid({}), false);
   assert.equal(isNativeAndroid({ Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' } }), false);
   assert.equal(isNativeAndroid({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' } }), true);
+  assert.equal(isNativeAndroid({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } }), false);
+
+  assert.equal(isDesktopShell(null), false);
+  assert.equal(isDesktopShell({}), false);
+  assert.equal(isDesktopShell({ testyarDesktop: { isDesktop: true } }), true);
+  assert.equal(isDesktopShell({ testyarDesktop: {} }), false);
 });
 
-test('notification id is stable per occurrence and differs per end time', () => {
-  assert.equal(notificationIdFor('a', 100), notificationIdFor('a', 100));
-  assert.notEqual(notificationIdFor('a', 100), notificationIdFor('a', 101));
-  assert.notEqual(notificationIdFor('a', 100), notificationIdFor('b', 100));
-  assert.ok(notificationIdFor('a', 100) > 0);
-});
-
-test('future exam end is planned for system scheduling', () => {
-  const exam = timedExam();
-  const plan = planExamNotifications([exam], T0 + 10 * MIN, { allowGrace: false });
-  assert.equal(plan.schedule.length, 1);
-  assert.equal(plan.schedule[0].at, T0 + 30 * MIN);
-  assert.equal(plan.schedule[0].id, notificationIdFor(exam.id, T0 + 30 * MIN));
-  assert.equal(plan.immediate.length, 0);
-});
-
-test('15-minute grace: recently ended exam fires late only on init/resume, exactly once', () => {
-  const exam = timedExam();
-  const now = T0 + 30 * MIN + 7 * MIN; // هفت دقیقه بعد از پایان
-  const key = occurrenceKey(exam.id, T0 + 30 * MIN);
-
-  const tick = planExamNotifications([exam], now, { allowGrace: false });
-  assert.equal(tick.immediate.length, 0, 'در tick دوره‌ای نباید دوباره زنگ بزند');
-
-  const onOpen = planExamNotifications([exam], now, { allowGrace: true });
-  assert.equal(onOpen.immediate.length, 1);
-  assert.equal(onOpen.immediate[0].lateMinutes, 7);
-
-  const deduped = planExamNotifications([exam], now + MIN, {
-    allowGrace: true,
-    notifiedKeys: new Set([key]),
-  });
-  assert.equal(deduped.immediate.length, 0, 'رخداد dedup شده دوباره زنگ نمی‌زند');
-
-  const delivered = planExamNotifications([exam], now + MIN, {
-    allowGrace: true,
-    deliveredIds: [notificationIdFor(exam.id, T0 + 30 * MIN)],
-  });
-  assert.equal(delivered.immediate.length, 0, 'اعلان تحویل‌شده دوباره زنگ نمی‌زند');
-});
-
-test('grace window ends after 15 minutes', () => {
-  const exam = timedExam();
-  const now = T0 + 30 * MIN + GRACE_MS + MIN;
-  const plan = planExamNotifications([exam], now, { allowGrace: true });
-  assert.equal(plan.immediate.length, 0);
-  assert.equal(plan.schedule.length, 0);
-});
-
-test('paused, untimed, unstarted and graded exams never schedule', () => {
-  const now = T0 + 5 * MIN;
-  const cases = [
-    timedExam({ id: 'paused', pausedAt: T0 + MIN }),
-    timedExam({ id: 'untimed', durationMinutes: null }),
-    timedExam({ id: 'not-started', startedAt: null }),
-    timedExam({ id: 'graded', status: 'graded' }),
-    timedExam({ id: 'created', status: 'created' }),
-  ];
-  const plan = planExamNotifications(cases, now, { allowGrace: true });
-  assert.equal(plan.schedule.length, 0);
-  assert.equal(plan.immediate.length, 0);
-});
-
-test('pause time shifts the scheduled end', () => {
-  const exam = timedExam({ pausedTotalMs: 10 * MIN });
-  const plan = planExamNotifications([exam], T0 + MIN, {});
-  assert.equal(plan.schedule[0].at, T0 + 40 * MIN);
-});
-
-test('notified store reading tolerates missing/corrupt data', () => {
-  const fake = (new Map()).set('testyar.shell.notified.v1', JSON.stringify(['a:1', 'b:2']));
-  const storage = { getItem: (k) => fake.get(k) ?? null };
-  assert.deepEqual([...readNotifiedKeys(storage)].sort(), ['a:1', 'b:2']);
-  assert.equal(readNotifiedKeys({ getItem: () => '{broken' }).size, 0);
-  assert.equal(readNotifiedKeys({ getItem: () => null }).size, 0);
+test('سیستم اعلان (اندروید و دسکتاپ) حذف شده است', () => {
+  assert.equal(existsSync(path.join(ROOT, 'js/shell-notifications.js')), false, 'ماژول اعلان اندروید نباید برگردد');
+  assert.equal(existsSync(path.join(ROOT, 'electron/notifications.js')), false, 'ماژول اعلان دسکتاپ نباید برگردد');
 });
 
 test('version comparison handles equal, newer and older releases', () => {
@@ -146,4 +76,9 @@ test('update check: newer, current and unavailable (offline/national network)', 
     fetchImpl: manifest({ version: '9.9.9' }),
   });
   assert.equal(badShape.status, 'unavailable');
+});
+
+test('آدرس manifest و صفحهٔ انتشارها ثابت و https هستند', () => {
+  assert.match(MANIFEST_URL, /^https:\/\/karoangus\.github\.io\/Test-yar\/update-manifest\.json$/);
+  assert.match(RELEASES_URL, /^https:\/\/github\.com\/karoangus\/Test-yar\/releases/);
 });

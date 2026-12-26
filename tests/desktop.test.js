@@ -36,7 +36,6 @@ import {
   reduceUpdateState,
 } from '../electron/lib/update-state.js';
 import { createUpdaterController } from '../electron/updater.js';
-import { createNotifier, sanitizeNotificationPayload } from '../electron/notifications.js';
 import { IPC, registerIpcHandlers } from '../electron/ipc.js';
 import { contentTypeFor, resolveAssetPath } from '../electron/lib/protocol.js';
 import { DESKTOP_STATUS, MANIFEST_URL } from '../js/desktop-shell.js';
@@ -48,12 +47,12 @@ const APP_VERSION = JSON.parse(read('app-version.json')).version;
 // ── قاعدهٔ واحد نسخه و لینک (باگ #۲: ۴۰۴) ────────────────────────────────────
 
 test('قاعدهٔ واحد: تگ = v + نسخهٔ کامل، فایل = TestYar-Setup-<نسخهٔ کامل>.exe', () => {
-  assert.equal(releaseTag('4.4.0'), 'v4.4.0');
-  assert.equal(releaseTag('v4.4.0'), 'v4.4.0', 'v ابتدایی دوبار تکرار نمی‌شود');
-  assert.equal(installerFileName('4.4.0'), 'TestYar-Setup-4.4.0.exe');
+  assert.equal(releaseTag('4.5.0'), 'v4.5.0');
+  assert.equal(releaseTag('v4.5.0'), 'v4.5.0', 'v ابتدایی دوبار تکرار نمی‌شود');
+  assert.equal(installerFileName('4.5.0'), 'TestYar-Setup-4.5.0.exe');
   assert.equal(
-    installerUrl('4.4.0'),
-    'https://github.com/karoangus/Test-yar/releases/download/v4.4.0/TestYar-Setup-4.4.0.exe',
+    installerUrl('4.5.0'),
+    'https://github.com/karoangus/Test-yar/releases/download/v4.5.0/TestYar-Setup-4.5.0.exe',
   );
   // همان باگ قدیمی: نسخهٔ کامل در تگ و «v24.28.0.0»سازی نباید برگردد.
   const url = installerUrl(APP_VERSION);
@@ -64,9 +63,9 @@ test('قاعدهٔ واحد: تگ = v + نسخهٔ کامل، فایل = TestYar
 });
 
 test('compareVersions/isNewerVersion درست و مقاوم به ورودی خراب', () => {
-  assert.equal(compareVersions('4.4.0', '4.3.9'), 1);
-  assert.equal(compareVersions('4.4.0', '4.4.0'), 0);
-  assert.equal(compareVersions('4.3.0', '4.4.0'), -1);
+  assert.equal(compareVersions('4.5.0', '4.3.9'), 1);
+  assert.equal(compareVersions('4.5.0', '4.5.0'), 0);
+  assert.equal(compareVersions('4.3.0', '4.5.0'), -1);
   assert.equal(compareVersions('10.0.0', '9.9.9'), 1);
 });
 
@@ -307,84 +306,6 @@ test('کنترلر: در نسخهٔ توسعه (enabled=false) بررسی صاد
   assert.equal(state.unsupported, true);
 });
 
-// ── اعلان از main process ───────────────────────────────────────────────────
-
-function fakeNotificationClass() {
-  const instances = [];
-  class FakeNotification {
-    constructor(options) {
-      this.options = options;
-      this.handlers = {};
-      instances.push(this);
-    }
-    on(event, handler) {
-      this.handlers[event] = handler;
-      return this;
-    }
-    show() {
-      this.shown = true;
-    }
-  }
-  FakeNotification.isSupported = () => true;
-  FakeNotification.instances = instances;
-  return FakeNotification;
-}
-
-test('اعلان: از main فرستاده می‌شود، تکراری نمی‌شود و کلیک پنجره را جلو می‌آورد', () => {
-  const Notification = fakeNotificationClass();
-  const windowCalls = [];
-  const fakeWindow = {
-    isMinimized: () => true,
-    restore: () => windowCalls.push('restore'),
-    show: () => windowCalls.push('show'),
-    focus: () => windowCalls.push('focus'),
-  };
-  let clock = 10_000;
-  const notifier = createNotifier({
-    Notification,
-    getWindow: () => fakeWindow,
-    now: () => clock,
-  });
-
-  const first = notifier.show({ title: 'پایان آزمون', body: 'زمان تمام شد', tag: 'exam:1' });
-  assert.equal(first.shown, true);
-  assert.equal(Notification.instances.length, 1);
-  assert.equal(Notification.instances[0].shown, true);
-
-  const duplicate = notifier.show({ title: 'پایان آزمون', body: 'زمان تمام شد', tag: 'exam:1' });
-  assert.equal(duplicate.shown, false);
-  assert.equal(duplicate.reason, 'duplicate');
-  assert.equal(Notification.instances.length, 1, 'اعلان دوباره فرستاده نمی‌شود');
-
-  Notification.instances[0].handlers.click();
-  assert.deepEqual(windowCalls, ['restore', 'show', 'focus']);
-
-  clock += 61_000; // پنجرهٔ dedup تمام شد
-  const later = notifier.show({ title: 'پایان آزمون', body: 'دوباره', tag: 'exam:1' });
-  assert.equal(later.shown, true);
-});
-
-test('اعلان: payload خراب رد می‌شود و عنوان خالی اعلان نمی‌سازد', () => {
-  assert.equal(sanitizeNotificationPayload(null), null);
-  assert.equal(sanitizeNotificationPayload({ title: '   ' }), null);
-  assert.equal(sanitizeNotificationPayload({ body: 'بدون عنوان' }), null);
-  const clean = sanitizeNotificationPayload({ title: ' ت ', body: 'b', tag: 'x', silent: true });
-  assert.deepEqual(clean, { title: 'ت', body: 'b', tag: 'x', silent: true });
-
-  const Notification = fakeNotificationClass();
-  const notifier = createNotifier({ Notification });
-  assert.deepEqual(notifier.show({ title: '' }), { shown: false, reason: 'invalid' });
-  assert.equal(Notification.instances.length, 0);
-});
-
-test('اعلان: اگر سیستم پشتیبانی نکند، شکست گزارش می‌شود (بدون کرش)', () => {
-  const Notification = fakeNotificationClass();
-  Notification.isSupported = () => false;
-  const notifier = createNotifier({ Notification });
-  assert.deepEqual(notifier.show({ title: 'x' }), { shown: false, reason: 'unsupported' });
-  assert.equal(Notification.instances.length, 0);
-});
-
 // ── IPC ─────────────────────────────────────────────────────────────────────
 
 function fakeIpcMain() {
@@ -399,8 +320,6 @@ function fakeIpcMain() {
 test('IPC: کانال‌ها درست وصل می‌شوند و openExternal فقط لینک مجاز را باز می‌کند', async () => {
   const ipcMain = fakeIpcMain();
   const opened = [];
-  const notified = [];
-  const notifier = { show: (payload) => (notified.push(payload), { shown: true }) };
   const updater = {
     checkForUpdates: () => ({ status: UPDATE_STATUS.AVAILABLE, version: '9.9.9' }),
     downloadUpdate: () => ({ status: UPDATE_STATUS.DOWNLOADING }),
@@ -409,7 +328,6 @@ test('IPC: کانال‌ها درست وصل می‌شوند و openExternal ف�
 
   const dispose = registerIpcHandlers({
     ipcMain,
-    notifier,
     updater,
     getInfo: () => ({ version: APP_VERSION }),
     openExternal: async (url) => opened.push(url),
@@ -418,8 +336,7 @@ test('IPC: کانال‌ها درست وصل می‌شوند و openExternal ف�
   assert.equal(ipcMain.handlers.has(IPC.getInfo), true);
   assert.deepEqual(await ipcMain.handlers.get(IPC.getInfo)({}), { version: APP_VERSION });
 
-  await ipcMain.handlers.get(IPC.notify)({}, { title: 'سلام' });
-  assert.equal(notified.length, 1);
+  assert.equal(ipcMain.handlers.has('notify'), false, 'کانال اعلان حذف شده است');
 
   assert.equal((await ipcMain.handlers.get(IPC.checkUpdate)({})).status, UPDATE_STATUS.AVAILABLE);
   assert.equal((await ipcMain.handlers.get(IPC.installUpdate)({})).ok, false);
@@ -443,7 +360,7 @@ test('سرو app://: مسیر امن، گارد عبور از مسیر و MIME �
   assert.equal(resolveAssetPath('app://testyar/index.html', root), path.join(root, 'index.html'));
   assert.equal(resolveAssetPath('app://testyar/', root), path.join(root, 'index.html'));
   assert.equal(
-    resolveAssetPath('app://testyar/src/styles/app.css?v=4.4.0', root),
+    resolveAssetPath('app://testyar/src/styles/app.css?v=4.5.0', root),
     path.join(root, 'src/styles/app.css'),
   );
   assert.equal(resolveAssetPath('app://other/index.html', root), null, 'میزبان دیگر رد می‌شود');
@@ -467,7 +384,7 @@ test('preload فقط چند متد مشخص را expose می‌کند و ipcRend
   assert.equal(/exposeInMainWorld\(['"]ipcRenderer/.test(preload), false);
   assert.equal(/exposeInMainWorld\([^)]*,\s*ipcRenderer\s*\)/.test(preload), false);
   assert.equal(/nodeIntegration/.test(preload), false);
-  for (const method of ['getInfo', 'nativeNotify', 'checkUpdate', 'downloadUpdate', 'installUpdate', 'openExternal', 'onUpdateState']) {
+  for (const method of ['getInfo', 'checkUpdate', 'downloadUpdate', 'installUpdate', 'openExternal', 'onUpdateState']) {
     assert.ok(new RegExp(`\\b${method}:`).test(preload), `متد ${method} در preload تعریف شود`);
   }
   // نام کانال‌ها باید عیناً با electron/ipc.js یکی باشد.
@@ -476,23 +393,39 @@ test('preload فقط چند متد مشخص را expose می‌کند و ipcRend
   assert.deepEqual([...channelsInPreload].sort(), [...channelsInMain].sort());
 });
 
-test('main: tray، پس‌زمینهٔ بدون کندی، AppUserModelId، امنیت و طرح app://', () => {
+test('main: بدون tray و بدون اعلان، بستن پنجره = خروج کامل، امنیت و طرح app://', () => {
   const main = read('electron/main.js');
   assert.ok(main.includes('setBackgroundThrottling(false)'), 'تایمر در پس‌زمینه کند نشود');
-  assert.ok(main.includes('app.setAppUserModelId(APP_ID)'), 'هویت اعلان ویندوز');
-  assert.ok(main.includes('new Tray('), 'tray ساخته شود');
-  assert.match(main, /mainWindow\.on\('close'[\s\S]{0,600}preventDefault\(\)/, 'بستن پنجره = پنهان‌شدن در tray');
-  assert.match(main, /if \(!tray\)[\s\S]{0,80}isQuitting = true/, 'بدون tray نباید برنامه گم شود');
-  assert.match(main, /mainWindow\.hide\(\)/, 'پنهان‌شدن در tray');
+  assert.ok(main.includes('app.setAppUserModelId(APP_ID)'), 'هویت اپ در ویندوز');
+  // حذف کامل tray (درخواست کاربر: برنامه در سینی سیستم نماند)
+  assert.equal(/new Tray\(/.test(main), false, 'tray نباید ساخته شود');
+  assert.equal(/require\(['\"]electron['\"]\)[^\n]*Tray/.test(main), false);
+  assert.equal(/\btray\b/i.test(main.replace(/^\s*\/\/.*$/gm, '')), false, 'هیچ اشارهٔ اجرایی به tray نماند');
+  assert.match(main, /app\.on\('window-all-closed'[\s\S]{0,120}app\.quit\(\)/, 'آخرین پنجره = خروج کامل');
+  assert.equal(/\.hide\(\)/.test(main), false, 'پنجره جایی پنهان نمی‌شود');
+  // حذف کامل اعلان‌ها (درخواست کاربر)
+  assert.equal(/new Notification\(/.test(main), false, 'اعلان بومی ساخته نمی‌شود');
+  assert.equal(/notifications/.test(main), false, 'ماژول اعلان import نمی‌شود');
   assert.ok(main.includes('requestSingleInstanceLock'), 'اجرای دوم پنجرهٔ قبلی را جلو می‌آورد');
   assert.ok(main.includes('registerSchemesAsPrivileged'), 'طرح app:// پیش از ready');
   assert.ok(main.includes('contextIsolation: true'));
   assert.ok(main.includes('nodeIntegration: false'));
   assert.ok(main.includes('sandbox: true'));
-  assert.ok(main.includes('preload: path.join(DIR, \'preload.cjs\')'));
+  assert.ok(main.includes("preload: path.join(DIR, 'preload.cjs')"));
   assert.ok(main.includes('autoDownload = false'), 'دانلود فقط با کلیک کاربر');
   assert.ok(main.includes('enabled: app.isPackaged'), 'در نسخهٔ توسعه آپدیت صادقانه غیرفعال است');
   assert.equal(APP_ID, 'com.karoangus.testyar');
+  // اعلان‌ها در preload/ipc هم نباید برگردند
+  assert.equal(/nativeNotify|notify:/.test(read('electron/preload.cjs')), false);
+  assert.equal(/IPC\.notify|'notify'/.test(read('electron/ipc.js')), false);
+});
+
+test('وابستگی اعلان اندروید حذف شده است (package.json و gradle)', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.dependencies['@capacitor/local-notifications'], undefined);
+  assert.equal(read('android/capacitor.settings.gradle').includes('local-notifications'), false);
+  assert.equal(read('android/app/capacitor.build.gradle').includes('local-notifications'), false);
+  assert.equal(read('android/app/src/main/AndroidManifest.xml').includes('POST_NOTIFICATIONS'), false, 'مجوز اعلان لازم نیست');
 });
 
 test('پیکربندی electron-builder: NSIS + artifactName + فید GitHub', () => {
