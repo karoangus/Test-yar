@@ -1,21 +1,27 @@
 // ── اسکرول با «راست‌کلیک + درگ» — همه‌جا، حتی روی دکمه‌ها ─────────────────────
-// درخواست کاربر: نگه‌داشتن راست‌کلیک و کشیدن = اسکرول؛ و منوی راست‌کلیک
-// هیچ‌جا باز نشود (کپی/چسباندن با Ctrl+C/Ctrl+V).
+// درخواست کاربر: نگه‌داشتن راست‌کلیک و کشیدن = اسکرول؛ همهٔ کارهای دیگرِ
+// راست‌کلیک (منوی مرورگر، هندلرهای برنامه، انتخاب متن، درگ بومی) خاموش باشد.
 //
-// نکته‌های پیاده‌سازی (هرکدام از یک تلهٔ واقعی):
-//  • شنونده‌ها در فاز capture و روی خودِ document هستند تا کلیک روی دکمه/لینک
-//    هم اسکرول شود و هیچ handler برنامه جلوی ما را نگیرد.
-//  • آستانهٔ ۴ پیکسل: راست‌کلیکِ ساده اسکرول نمی‌کند؛ فقط درگ واقعی.
-//  • اگر نشانگر روی یک ناحیهٔ اسکرول‌شو (مثل پاسخ‌برگ) باشد، همان ناحیه
-//    اسکرول می‌شود؛ وگرنه صفحه.
-//  • هر move فقط همان delta را اعمال می‌کند؛ اسکرول دوباره/پرشی رخ نمی‌دهد.
-//  • در پایان درگ (mouseup/blur/رها شدن دکمه) وضعیت کامل پاک می‌شود؛ بدون
-//    نشت شنونده و بدون کلاس چسبیده روی html.
-//  • این ماژول تابع خالص‌سازی ندارد که با Electron قفل شود؛ در مرورگر، PWA،
-//    اندروید و دسکتاپ یکسان کار می‌کند.
+// درس‌های نسخهٔ قبل (v4.5.0) که این‌جا رفع شده‌اند:
+//  • «بعضی جاها اسکرول نمی‌شد»: هدفِ اسکرول فقط یک‌بار و از نزدیک‌ترین «نیای»
+//    عنصر انتخاب می‌شد. اگر آن ناحیه به انتهای خود رسیده بود یا مکانِ کلیک در
+//    یک مودال/کارتِ ثابت روی یک ناحیهٔ اسکرول‌شوی *همسایه* بود، هیچ‌چیز حرکت
+//    نمی‌کرد. اکنون هدف در هر حرکت با درنظرگرفتن «جهت» و «ظرفیت باقی‌مانده»
+//    دوباره انتخاب می‌شود، و اگر ناحیهٔ درونی به انتها برسد درگ روی صفحه ادامه
+//    می‌یابد. اگر هیچ نیای اسکرول‌شویی نبود، عناصر زیر نشانگر بررسی می‌شوند.
+//  • «کند و سنگین»: CSS برنامه `html { scroll-behavior: smooth }` دارد؛ هر
+//    scrollBy تدریجی اجرا و با حرکت بعدی از نو شروع می‌شد. حالا در طول درگ
+//    `scroll-behavior: auto` اجباری است (css/scrollbar.css) و حرکت با ضریب
+//    حساسیت ۲ برابر اعمال می‌شود.
+//  • شنونده‌ها روی `window` و در فاز capture هستند؛ هیچ stopPropagation در
+//    عناصر درونی نمی‌تواند اسکرول را بدزدد.
+//  • در راست‌کلیک هیچ رویدادی به هندلرهای برنامه نمی‌رسد (mousedown/pointerdown/
+//    mouseup/auxclick/contextmenu/click همه متوقف می‌شوند) تا فقط اسکرول بماند.
 
 export const DRAG_THRESHOLD_PX = 4;
 export const DRAG_CLASS = 'drag-scrolling';
+/** ضریب حساسیت؛ ۱ = حرکت یک‌به‌یک با ماوس، ۲ = دو برابر (پیش‌فرض) */
+export const DRAG_SENSITIVITY = 2;
 
 /** آیا این عنصر واقعاً در جهتی قابل اسکرول است؟ (بر اساس overflow محاسبه‌شده) */
 export function scrollAbility(element, win) {
@@ -32,14 +38,60 @@ export function scrollAbility(element, win) {
   return { canY, canX };
 }
 
+/** ظرفیت باقی‌مانده در هر جهت (۰ = همان جهت جا ندارد) */
+function room(element) {
+  return {
+    up: Math.max(0, element.scrollTop),
+    down: Math.max(0, element.scrollHeight - element.clientHeight - element.scrollTop),
+    left: Math.max(0, element.scrollLeft),
+    right: Math.max(0, element.scrollWidth - element.clientWidth - element.scrollLeft),
+  };
+}
+
+/** آیا این عنصر در جهت خواسته‌شده (با علامت step) هنوز جا دارد؟ */
+function canMove(element, stepX, stepY, view) {
+  const ability = scrollAbility(element, view ?? windowOf(element));
+  if (!ability.canX && !ability.canY) return false;
+  const space = room(element);
+  if (stepY < 0 && ability.canY && space.up > 0) return true;
+  if (stepY > 0 && ability.canY && space.down > 0) return true;
+  if (stepX < 0 && ability.canX && space.left > 0) return true;
+  if (stepX > 0 && ability.canX && space.right > 0) return true;
+  return false;
+}
+
+/** پنجرهٔ صاحب عنصر (برای getComputedStyle در تست‌ها هم امن است) */
+function windowOf(element) {
+  return element?.ownerDocument?.defaultView ?? globalThis.window;
+}
+
+/** آیا همان صفحه/ویوپورت در این جهت جا دارد؟ */
+function pageCanMove(win, doc, stepX, stepY) {
+  const scroller = doc?.scrollingElement ?? doc?.documentElement ?? null;
+  if (!scroller) return true;
+  // بدون چیدمان (jsdom یا موتورهای عجیب) هیچ اندازه‌ای معتبر نیست؛ در این حالت
+  // مانع اسکرول نشو (وگرنه «بعضی جاها اسکرول نمی‌شود»).
+  if ((scroller.scrollHeight ?? 0) === 0 && (scroller.clientHeight ?? 0) === 0) return true;
+  const space = room(scroller);
+  if (stepY < 0 && space.up > 0) return true;
+  if (stepY > 0 && space.down > 0) return true;
+  if (stepX < 0 && space.left > 0) return true;
+  if (stepX > 0 && space.right > 0) return true;
+  // در jsdom اندازهٔ چیدمان وجود ندارد؛ اگر هیچ ظرفیتی معلوم نیست، صفحه را
+  // به‌عنوان مقصد پیش‌فرض می‌پذیریم تا رفتار مثل قبل قابل تست بماند.
+  return space.up === 0 && space.down === 0 && space.left === 0 && space.right === 0;
+}
+
 /**
- * نزدیک‌ترین ناحیهٔ اسکرول‌شو از عنصر شروع به سمت بالا.
+ * نزدیک‌ترین ناحیهٔ اسکرول‌شو از عنصر شروع به سمت بالا (بدون توجه به جهت).
  * خروجی null یعنی «خودِ صفحه اسکرول شود».
  */
 export function findScrollTarget(start, win) {
+  const view = win ?? (start?.ownerDocument?.defaultView ?? null);
   let node = start;
   while (node && node.nodeType === 1) {
-    const ability = scrollAbility(node, win);
+    if (node === view?.document?.body || node === view?.document?.documentElement) break;
+    const ability = scrollAbility(node, view);
     if (ability.canY || ability.canX) return node;
     node = node.parentElement;
   }
@@ -47,7 +99,7 @@ export function findScrollTarget(start, win) {
 }
 
 /**
- * ساخت کنترلر. برای تست می‌توان win/doc/scrollBy تزریق کرد.
+ * ساخت کنترلر. برای تست می‌توان win/doc/sensitivity تزریق کرد.
  * @returns {{detach: () => void, isActive: () => boolean, state: () => object|null}}
  */
 export function createDragScroll(options = {}) {
@@ -55,11 +107,17 @@ export function createDragScroll(options = {}) {
   if (!win) return { detach() {}, isActive: () => false, state: () => null };
   const doc = options.doc ?? win.document;
   const threshold = Number.isFinite(options.threshold) ? options.threshold : DRAG_THRESHOLD_PX;
+  const sensitivity = Number.isFinite(options.sensitivity) && options.sensitivity > 0
+    ? options.sensitivity
+    : DRAG_SENSITIVITY;
   const root = doc.documentElement;
+  const view = doc.defaultView ?? win;
 
-  let drag = null; // { startX, startY, lastX, lastY, active, target }
+  let drag = null; // { origin, startX, startY, lastX, lastY, active, target, carrying }
+  const carry = { x: 0, y: 0 };
 
-  const add = (type, handler, target = doc) => {
+  // capture روی window: پیش از هر شنوندهٔ document/عنصر اجرا می‌شود.
+  const add = (type, handler, target = win) => {
     target.addEventListener(type, handler, true);
     return () => target.removeEventListener(type, handler, true);
   };
@@ -72,42 +130,132 @@ export function createDragScroll(options = {}) {
   function finish() {
     if (!drag) return;
     drag = null;
+    carry.x = 0;
+    carry.y = 0;
     setActive(false);
   }
 
-  /** اسکرول ناحیهٔ انتخاب‌شده با همان delta؛ خروجی true اگر واقعاً اسکرول شد */
-  function scrollBy(dx, dy) {
-    const target = drag?.target ?? null;
-    // نشانهٔ منفی صفر ندهیم (−0) تا خروجی/گزارش‌ها گیج‌کننده نشود.
-    const stepX = dx === 0 ? 0 : -dx;
-    const stepY = dy === 0 ? 0 : -dy;
-    if (!target) {
-      // صفحه (یا ریشهٔ سند)
-      if (typeof win.scrollBy === 'function') {
-        win.scrollBy(stepX, stepY);
-        return true;
+  /** عناصر نامزدِ اسکرول: نیاکان مکان شروع، سپس هرچه زیر نشانگر است. */
+  function candidates(origin, x, y) {
+    const list = [];
+    const seen = new Set();
+    const push = (element) => {
+      if (!element || seen.has(element)) return;
+      seen.add(element);
+      list.push(element);
+    };
+    for (let node = origin; node && node.nodeType === 1; node = node.parentElement) push(node);
+    let fromPoint = [];
+    try {
+      fromPoint = typeof doc.elementsFromPoint === 'function' ? doc.elementsFromPoint(x, y) : [];
+    } catch {
+      fromPoint = [];
+    }
+    for (const element of fromPoint) {
+      push(element);
+      for (let node = element.parentElement; node && node.nodeType === 1; node = node.parentElement) push(node);
+    }
+    return list;
+  }
+
+  /** انتخاب هدف برای این delta؛ خروجی null = خودِ صفحه */
+  function resolveTarget(stepX, stepY) {
+    for (const element of candidates(drag.origin, drag.lastX, drag.lastY)) {
+      if (element === root) continue;
+      if (element === doc.body) {
+        // body فقط وقتی هدف است که خودش بار اسکرول را بردارد.
+        const ability = scrollAbility(element, view);
+        if (!ability.canY && !ability.canX) continue;
       }
+      if (canMove(element, stepX, stepY, view)) return element;
+    }
+    return pageCanMove(win, doc, stepX, stepY) ? null : false;
+  }
+
+  /** اسکرول واقعی؛ true اگر حرکتی رخ داد */
+  function applyScroll(stepX, stepY) {
+    // −0 را به 0 تبدیل کن تا مقادیر گزارش‌شده (و تست‌ها) گیج‌کننده نباشند.
+    stepX = stepX === 0 ? 0 : stepX;
+    stepY = stepY === 0 ? 0 : stepY;
+    let target = drag.target;
+    let remainingX = stepX;
+    let remainingY = stepY;
+    if (target === undefined || (target && !canMove(target, stepX, stepY, view))) {
+      target = resolveTarget(stepX, stepY);
+      if (target === false) return false;
+      drag.target = target;
+    }
+    if (target) {
+      const ability = scrollAbility(target, view);
+      const space = room(target);
+      // محدودهٔ مجاز هر محور را خودمان clamp می‌کنیم؛ وگرنه در jsdom/موتورهای
+      // عجیب مقدار منفی ذخیره می‌شود و «۱۰ پیکسل اضافه» گم می‌شود.
+      let nextTop = target.scrollTop;
+      let nextLeft = target.scrollLeft;
+      if (ability.canY) {
+        nextTop = Math.min(Math.max(0, target.scrollTop + stepY), target.scrollTop + space.down);
+      }
+      if (ability.canX) {
+        nextLeft = Math.min(Math.max(0, target.scrollLeft + stepX), target.scrollLeft + space.right);
+      }
+      const appliedY = nextTop - target.scrollTop;
+      const appliedX = nextLeft - target.scrollLeft;
+      if (ability.canY) target.scrollTop = nextTop;
+      if (ability.canX) target.scrollLeft = nextLeft;
+      remainingX = stepX - appliedX;
+      remainingY = stepY - appliedY;
+      if (remainingX === 0 && remainingY === 0) return true;
+      // ناحیهٔ درونی به انتهایش رسید → بقیهٔ حرکت روی صفحه اعمال می‌شود.
+      drag.target = null;
+    }
+    if (!pageCanMove(win, doc, remainingX, remainingY)) return remainingX !== stepX || remainingY !== stepY;
+    const before = win.scrollY ?? root.scrollTop ?? 0;
+    try {
+      win.scrollBy(remainingX, remainingY);
+    } catch {
       return false;
     }
-    const ability = scrollAbility(target, win);
-    const before = { top: target.scrollTop, left: target.scrollLeft };
-    if (ability.canY) target.scrollTop = before.top + stepY;
-    if (ability.canX) target.scrollLeft = before.left + stepX;
-    return target.scrollTop !== before.top || target.scrollLeft !== before.left;
+    let after = win.scrollY ?? root.scrollTop ?? 0;
+    if (after === before) {
+      // موتورهایی که اسکرول پنجره را نمی‌پذیرند (یا overflow روی html قفل است).
+      const scroller = doc.scrollingElement ?? root;
+      if (scroller) {
+        // clamp تا مقدار منفی در موتورهای بدون چیدمان ذخیره نشود (سرریز منفی
+        // باعث می‌شد حرکت بعدی «جا ندارد» تصور شود و درگ قفل شود).
+        scroller.scrollTop = Math.max(0, (scroller.scrollTop || 0) + remainingY);
+        scroller.scrollLeft = Math.max(0, (scroller.scrollLeft || 0) + remainingX);
+        after = win.scrollY ?? root.scrollTop ?? scroller.scrollTop ?? 0;
+      }
+    }
+    return after !== before || remainingX !== 0 || remainingY !== 0;
+  }
+
+  function blockEvent(event) {
+    if (event.cancelable) event.preventDefault();
+    // هیچ هندلری در برنامه نباید راست‌کلیک را ببیند: فقط اسکرول.
+    event.stopPropagation();
+  }
+
+  const isRightButton = (event) => event.button === 2 || (event.button === undefined && (event.buttons & 2) === 2);
+
+  function onPointerDown(event) {
+    if (!isRightButton(event)) return;
+    blockEvent(event);
   }
 
   function onMouseDown(event) {
     if (event.button !== 2) return; // فقط راست‌کلیک
-    // شروع انتخاب متن/درگ بومی را می‌بندیم تا درگ اسکرول تمیز بماند.
-    if (event.cancelable) event.preventDefault();
+    blockEvent(event);
+    carry.x = 0;
+    carry.y = 0;
     drag = {
+      origin: event.target,
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
       lastY: event.clientY,
       active: false,
-      target: null,
-      origin: event.target,
+      target: undefined, // هنوز انتخاب نشده
     };
   }
 
@@ -118,27 +266,35 @@ export function createDragScroll(options = {}) {
       finish();
       return;
     }
-    const dx = event.clientX - drag.lastX;
-    const dy = event.clientY - drag.lastY;
     if (!drag.active) {
       const totalX = event.clientX - drag.startX;
       const totalY = event.clientY - drag.startY;
-      if (Math.hypot(totalX, totalY) < threshold) return; // هنوز اسکرول نیست
+      // زیر آستانه: هنوز اسکرول نیست و مبدأ حرکت هم جابه‌جا نمی‌شود تا
+      // همان مسافت اولیه از دست نرود.
+      if (Math.hypot(totalX, totalY) < threshold) return;
       drag.active = true;
-      drag.target = findScrollTarget(drag.origin, win) ?? null;
       setActive(true);
     }
+    const rawX = (event.clientX - drag.lastX) * sensitivity + carry.x;
+    const rawY = (event.clientY - drag.lastY) * sensitivity + carry.y;
+    const stepX = Math.trunc(rawX);
+    const stepY = Math.trunc(rawY);
+    carry.x = rawX - stepX;
+    carry.y = rawY - stepY;
     drag.lastX = event.clientX;
     drag.lastY = event.clientY;
-    if (dx === 0 && dy === 0) return;
-    if (scrollBy(dx, dy)) {
-      event.preventDefault?.();
+    if (stepX === 0 && stepY === 0) return;
+    // جهت درگ معکوس است: کشیدن به پایین محتوا را پایین می‌برد (مثل دست‌ابزار).
+    if (applyScroll(-stepX, -stepY)) {
+      if (event.cancelable) event.preventDefault();
+      event.stopPropagation();
     }
   }
 
   function onMouseUp(event) {
     if (!drag) return;
     if (event && typeof event.button === 'number' && event.button !== 2) return;
+    blockEvent(event);
     finish();
   }
 
@@ -146,6 +302,17 @@ export function createDragScroll(options = {}) {
     // منوی راست‌کلیک هیچ‌جا باز نمی‌شود (به‌درخواست کاربر).
     event.preventDefault();
     event.stopPropagation();
+    if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+  }
+
+  function onAuxClick(event) {
+    if (!isRightButton(event)) return;
+    blockEvent(event);
+  }
+
+  function onClick(event) {
+    // کلیک راست (اگر مرورگری بسازد) هم نباید به برنامه برسد.
+    if (event.button === 2) blockEvent(event);
   }
 
   function onSelectStart(event) {
@@ -158,9 +325,12 @@ export function createDragScroll(options = {}) {
   }
 
   const removers = [
+    add('pointerdown', onPointerDown),
     add('mousedown', onMouseDown),
     add('mousemove', onMouseMove),
     add('mouseup', onMouseUp),
+    add('auxclick', onAuxClick),
+    add('click', onClick),
     add('contextmenu', onContextMenu),
     add('selectstart', onSelectStart),
     add('dragstart', onDragStart),
