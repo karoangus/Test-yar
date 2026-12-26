@@ -83,11 +83,16 @@ html.lp-perf ::-webkit-scrollbar-thumb {
 }
 
 /* ── درگ اسکرول با راست‌کلیک (js/drag-scroll.js) ──────────────────────────────
-   وقتی درگ فعال است: نشانگر «چنگ» و انتخاب متن خاموش می‌شود تا کشیدنِ روی
-   دکمه‌ها/متن‌ها اسکرول تمیز بدهد و انتخاب متن ناخواسته شروع نشود. */
+   وقتی درگ فعال است:
+   • نشانگر «چنگ» و انتخاب متن خاموش می‌شود تا کشیدنِ روی دکمه‌ها/متن‌ها اسکرولِ
+     تمیز بدهد و انتخاب متن ناخواسته شروع نشود.
+   • `scroll-behavior: auto` اجباری است؛ CSS برنامه `html { scroll-behavior:
+     smooth }` دارد و همین باعث می‌شد هر حرکت با انیمیشنِ تازه از نو شروع شود
+     (حس «سنگین و کند»). در طول درگ اسکرول باید لحظه‌ای باشد. */
 html.drag-scrolling,
 html.drag-scrolling * {
   cursor: grabbing !important;
   user-select: none !important;
   -webkit-user-select: none !important;
+  scroll-behavior: auto !important;
 }
