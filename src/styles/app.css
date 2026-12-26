@@ -2869,3 +2869,103 @@ a {
     --muted: #4b556b;
   }
 }
+
+/* ── صفحهٔ تنظیمات (همهٔ گزینه‌ها یک‌جا) ────────────────────────────────────── */
+.settings-page {
+  gap: 14px;
+  padding-bottom: 46px;
+}
+
+.settings-card {
+  padding: 16px 18px;
+}
+
+.settings-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 12px;
+}
+
+.settings-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.settings-card-title .icon {
+  color: var(--primary);
+}
+
+.settings-card-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.8;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.settings-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.95;
+}
+
+.settings-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.settings-widget {
+  display: block;
+}
+
+/* بخش آفلاین/به‌روزرسانی که از «پارکینگ» به این‌جا منتقل می‌شود:
+   بدون حاشیه و فاصلهٔ اضافی، و عنوان تکراری‌اش پنهان می‌شود (عنوان کارت بالاست). */
+.settings-widget .offline-settings {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-widget .offline-settings > details {
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
+.settings-widget .offline-settings > details > summary {
+  display: none;
+}
+
+.settings-widget .offline-card {
+  border: none;
+  padding: 0;
+}
+
+.settings-widget .offline-card > summary {
+  display: none;
+}
+
+.settings-widget .shell-card:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.settings-widget .offline-status:empty {
+  display: none;
+}

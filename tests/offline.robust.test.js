@@ -59,7 +59,8 @@ test('دسکتاپ: دکمه‌های آفلاین حذف شده‌اند و ه�
   assert.equal(await win.lpEnsureOfflineReady(), true, 'بدون خطا و بدون کار لازم');
   assert.equal(await win.lpTestOffline(), true);
   assert.equal(registerCalls, 0, 'در دسکتاپ سرویس‌ورکر ثبت نمی‌شود');
-  assert.equal(win.lpCanInstall(), false);
+  // نصب/تم/پشتیبان از این کارت به صفحهٔ تنظیمات منتقل شده‌اند (v4.7.0)
+  assert.equal($('install-offline'), null, 'دکمهٔ نصب از کارت آفلاین برداشته شد');
   assert.doesNotMatch(lastToast(doc), /کامل نشد|ناقص|خطا/);
 });
 

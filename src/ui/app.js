@@ -10,6 +10,7 @@ import { answersheetView } from './views/answersheet.js';
 import { correctorView } from './views/corrector.js';
 import { resultView } from './views/result.js';
 import { historyView } from './views/history.js';
+import { settingsView } from './views/settings.js';
 
 function notFoundView({ rootEl }) {
   const el = h(
@@ -42,6 +43,7 @@ export function createApp({ rootEl, store }) {
     if (route.name === 'home') destroy = homeView(ctx);
     else if (route.name === 'new') destroy = createView(ctx);
     else if (route.name === 'history') destroy = historyView(ctx);
+    else if (route.name === 'settings') destroy = settingsView(ctx);
     else if (route.name === 'result') destroy = resultView({ ...ctx, exam: store.get(route.id) });
     else if (route.name === 'exam') {
       const exam = store.get(route.id);

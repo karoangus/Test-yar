@@ -1,5 +1,5 @@
 /* تست‌یار: پوستهٔ کامل آفلاین، مستقل از مسیر نصب */
-const LP_APP_VERSION = '4.6.1';
+const LP_APP_VERSION = '4.7.0';
 const CACHE_NAME = `testyar-v${LP_APP_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_NAME}-runtime`;
 const NETWORK_TIMEOUT_MS = 4000;
@@ -22,7 +22,7 @@ const SHELL = [
   './src/ui/router.js', './src/ui/pwa.js', './src/ui/app.js',
   './src/ui/views/home.js', './src/ui/views/create.js', './src/ui/views/prepare.js',
   './src/ui/views/answersheet.js', './src/ui/views/corrector.js', './src/ui/views/result.js',
-  './src/ui/views/history.js',
+  './src/ui/views/history.js', './src/ui/views/settings.js',
 ];
 
 self.addEventListener('install', event => {

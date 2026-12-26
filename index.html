@@ -23,31 +23,34 @@
         }
       })();
     </script>
-    <link rel="manifest" href="./manifest.webmanifest?v=4.6.1" />
-    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=4.6.1" />
-    <link rel="apple-touch-icon" href="./assets/icons/apple-touch-180.png?v=4.6.1" />
+    <link rel="manifest" href="./manifest.webmanifest?v=4.7.0" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=4.7.0" />
+    <link rel="apple-touch-icon" href="./assets/icons/apple-touch-180.png?v=4.7.0" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="تست‌یار" />
-    <link rel="stylesheet" href="./assets/fonts/fonts.css?v=4.6.1" />
-    <link rel="stylesheet" href="./src/styles/app.css?v=4.6.1" />
-      <link rel="stylesheet" href="./css/offline.css?v=4.6.1" />
-    <link rel="stylesheet" href="./css/scrollbar.css?v=4.6.1" />
+    <link rel="stylesheet" href="./assets/fonts/fonts.css?v=4.7.0" />
+    <link rel="stylesheet" href="./src/styles/app.css?v=4.7.0" />
+      <link rel="stylesheet" href="./css/offline.css?v=4.7.0" />
+    <link rel="stylesheet" href="./css/scrollbar.css?v=4.7.0" />
   </head>
   <body>
     <div id="offlineBanner" class="offline-banner" role="status" hidden></div>
     <div id="app"></div>
-    <section id="offline-settings" class="offline-settings" aria-label="تنظیمات آفلاین"></section>
+    <!-- کارت آفلاین/به‌روزرسانی این‌جا پارک می‌شود و فقط در صفحهٔ تنظیمات (#/settings) نمایش داده می‌شود -->
+    <div id="settings-park" hidden>
+      <section id="offline-settings" class="offline-settings" aria-label="تنظیمات آفلاین و به‌روزرسانی"></section>
+    </div>
     <noscript>
       <p style="font-family: sans-serif; text-align: center; padding: 2rem">
         برای استفاده از تست‌یار لطفاً جاوااسکریپت را فعال کنید.
       </p>
     </noscript>
-    <script type="module" src="./src/main.js?v=4.6.1"></script>
-      <script type="module" src="./js/drag-scroll.js?v=4.6.1"></script>
-      <script type="module" src="./js/offline.js?v=4.6.1"></script>
-      <script type="module" src="./js/shell-update.js?v=4.6.1"></script>
-      <script type="module" src="./js/desktop-shell.js?v=4.6.1"></script>
+    <script type="module" src="./src/main.js?v=4.7.0"></script>
+      <script type="module" src="./js/drag-scroll.js?v=4.7.0"></script>
+      <script type="module" src="./js/offline.js?v=4.7.0"></script>
+      <script type="module" src="./js/shell-update.js?v=4.7.0"></script>
+      <script type="module" src="./js/desktop-shell.js?v=4.7.0"></script>
   </body>
 </html>

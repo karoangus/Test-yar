@@ -7,9 +7,6 @@ import {
   toast,
   icon,
   segmented,
-  downloadTextFile,
-  pickTextFile,
-  copyToClipboard,
 } from '../components.js';
 import {
   formatNumber,
@@ -63,38 +60,6 @@ export function historyView({ rootEl, store, navigate }) {
     return copy;
   }
 
-  async function exportBackup() {
-    const text = store.exportBackup();
-    const stamp = new Date().toISOString().slice(0, 10);
-    const ok = downloadTextFile(`testyar-backup-${stamp}.json`, text);
-    if (ok) {
-      toast('فایل پشتیبان ساخته شد.', 'success');
-      return;
-    }
-    // جایگزین: کپی متن پشتیبان
-    const copied = await copyToClipboard(text);
-    toast(copied ? 'متن پشتیبان در کلیپ‌بورد کپی شد.' : 'ساخت پشتیبان ممکن نشد.', copied ? 'success' : 'error');
-  }
-
-  async function importBackup() {
-    const file = await pickTextFile();
-    if (!file) return;
-    const ok = await confirmDialog({
-      title: 'بازگردانی پشتیبان',
-      message: `آزمون‌های فایل «${file.name}» به فهرست فعلی اضافه می‌شوند. آزمون‌های تکراری نادیده گرفته می‌شوند و چیزی حذف نمی‌شود.`,
-      confirmLabel: 'بازگردانی',
-      cancelLabel: 'انصراف',
-    });
-    if (!ok) return;
-    const res = store.importBackup(file.text, { mode: 'merge' });
-    if (!res.ok) {
-      toast(res.error, 'error');
-      return;
-    }
-    const extra = res.skipped > 0 ? ` (${formatNumber(res.skipped)} تکراری نادیده گرفته شد)` : '';
-    toast(`بازگردانی انجام شد: ${formatNumber(res.imported)} آزمون${extra}`, res.imported > 0 ? 'success' : 'info');
-  }
-
   function render() {
     clearEl(container);
     const all = store.all();
@@ -137,16 +102,10 @@ export function historyView({ rootEl, store, navigate }) {
       'div',
       { class: 'toolbar toolbar-wrap' },
       h(
-        'button',
-        { class: 'btn btn-ghost btn-sm', type: 'button', onClick: exportBackup },
-        icon('download', 16),
-        ' پشتیبان‌گیری',
-      ),
-      h(
-        'button',
-        { class: 'btn btn-ghost btn-sm', type: 'button', onClick: importBackup },
-        icon('upload', 16),
-        ' بازگردانی پشتیبان',
+        'a',
+        { class: 'btn btn-ghost btn-sm', href: '#/settings' },
+        icon('gear', 16),
+        ' پشتیبان‌گیری و تنظیمات',
       ),
     );
 

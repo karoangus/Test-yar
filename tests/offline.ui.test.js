@@ -10,8 +10,8 @@ global.MutationObserver = dom.window.MutationObserver;
 global.localStorage = dom.window.localStorage;
 Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
 window.matchMedia = () => ({ matches: false });
-let result = { version: '4.6.1', missing: ['./offline.html'] };
-let repairResult = { version: '4.6.1', missing: [] };
+let result = { version: '4.7.0', missing: ['./offline.html'] };
+let repairResult = { version: '4.7.0', missing: [] };
 const calls = [];
 Object.defineProperty(navigator, 'serviceWorker', { value: {
   controller: { postMessage(data, ports) { calls.push(data.type); ports[0].postMessage(data.type === 'OFFLINE_REPAIR' ? repairResult : result); } },
@@ -38,8 +38,8 @@ test('version mismatch is reported and does not try repair', async () => {
 });
 
 test('test button reports incomplete cache and save reports failed repair', async () => {
-  result = { version: '4.6.1', missing: ['./offline.html'] };
-  repairResult = { version: '4.6.1', error: 'repair_failed' };
+  result = { version: '4.7.0', missing: ['./offline.html'] };
+  repairResult = { version: '4.7.0', error: 'repair_failed' };
   document.getElementById('test-offline').click(); await settle();
   assert.match(toastText(), /ناقص‌اند/);
   assert.equal(await window.lpEnsureOfflineReady(), false);
@@ -60,11 +60,14 @@ test('offline and online events update the banner and announce changes', async (
   assert.match(toastText(), /برقرار شد/);
 });
 
-test('card displays cache and install state', async () => {
-  result = { version: '4.6.1', missing: [] };
+test('card displays cache state (نصب به صفحهٔ تنظیمات منتقل شد)', async () => {
+  result = { version: '4.7.0', missing: [] };
   document.querySelector('.offline-card').open = true;
   await settle();
   assert.match(document.getElementById('offlineStatusText').textContent, /آماده/);
-  assert.match(document.getElementById('install-status').textContent, /مرورگر/);
-  assert.equal(window.lpCanInstall(), false);
+  // یادداشت تغییر (v4.7.0): دکمه/وضعیت نصب از این کارت برداشته شد و در کارت
+  // «نصب برنامه» صفحهٔ تنظیمات قرار گرفت (tests/settings.test.js پوشش می‌دهد).
+  assert.equal(document.getElementById('install-offline'), null);
+  assert.equal(document.getElementById('install-status'), null);
+  assert.equal(typeof window.lpCanInstall, 'undefined');
 });
