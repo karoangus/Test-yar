@@ -1,5 +1,9 @@
-# ── بیلد و انتشار اندروید (فقط APK — Capacitor) ─────────────────────────────
-# روند: تست اول، بعد بررسی «نسخه قبلاً منتشر شده؟»، بعد بیلد APK و انتشار.
+# ── بیلد و انتشار اندروید (APK) و ویندوز (EXE/NSIS) ─────────────────────────
+# روند: تست اول، بعد بررسی «نسخه قبلاً منتشر شده؟»، بعد بیلد هر دو پلتفرم و
+# انتشار یک Release با APK + EXE + blockmap + latest.yml.
+# نکتهٔ حیاتی دسکتاپ (باگ #۳): اگر latest.yml در Release آپلود نشود،
+# electron-updater هیچ فیدی ندارد و «آپدیت مستقیم» روی ۰٪ گیر می‌کند؛ پس
+# latest.yml بخشی از دارایی‌های اجباری Release است و نبودش job را fail می‌کند.
 # نکته‌های حیاتی (هرکدام از یک باگ واقعی):
 #  • android-actions/setup-android استفاده نمی‌شود (روی runnerها خراب می‌شود)؛
 #    SDK دستی از dl.google.com نصب می‌شود.
@@ -8,7 +12,7 @@
 #    نسبت به android/app/ resolve می‌شود (storeFile=release.keystore).
 #  • بدون سکرت امضا، خروجی debug با پسوند -debug و هشدار بزرگ فارسی ساخته می‌شود.
 
-name: Build & Release (Android APK)
+name: Build & Release (Android APK + Windows EXE)
 
 on:
   push:
@@ -171,9 +175,60 @@ jobs:
           path: out/*.apk
           if-no-files-found: error
 
+  desktop:
+    name: Build Windows installer (Electron)
+    needs: [test, version]
+    if: needs.version.outputs.should_release == 'true'
+    runs-on: windows-latest
+    outputs:
+      exe_name: ${{ steps.collect.outputs.exe_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Stage web output (dist)
+        run: node scripts/stage-web.mjs
+      # --publish never: انتشار را همین workflow با gh انجام می‌دهد تا APK و EXE
+      # در یک Release باشند. خروجی: exe + blockmap + latest.yml در out/electron.
+      - name: Build NSIS installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --publish never
+      - id: collect
+        name: Collect exe, blockmap and latest.yml into out/desktop/
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/desktop
+          EXE="out/electron/TestYar-Setup-${VERSION}.exe"
+          BLOCKMAP="${EXE}.blockmap"
+          LATEST="out/electron/latest.yml"
+          for FILE in "$EXE" "$BLOCKMAP" "$LATEST"; do
+            if [ ! -f "$FILE" ]; then
+              echo "::error::فایل لازم بیلد پیدا نشد: $FILE"
+              ls -R out/electron || true
+              exit 1
+            fi
+          done
+          cp "$EXE" "$BLOCKMAP" "$LATEST" out/desktop/
+          echo "exe_name=$(basename "$EXE")" >> "$GITHUB_OUTPUT"
+          echo "--- محتوای latest.yml ---"
+          cat "$LATEST"
+          ls -lh out/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ needs.version.outputs.version }}
+          path: out/desktop/*
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [version, android]
+    needs: [version, android, desktop]
     if: needs.version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -184,6 +239,11 @@ jobs:
           pattern: testyar-*
           path: out
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: out/desktop
+          merge-multiple: true
       - name: Create or update release v<version>
         env:
           GH_TOKEN: ${{ github.token }}
@@ -193,35 +253,54 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           SIGNED: ${{ needs.android.outputs.signed }}
           APK_NAME: ${{ needs.android.outputs.apk_name }}
+          EXE_NAME: ${{ needs.desktop.outputs.exe_name }}
         run: |
           set -euo pipefail
           APK="out/$APK_NAME"
-          ls -lh "$APK"
+          EXE="out/desktop/$EXE_NAME"
+          BLOCKMAP="$EXE.blockmap"
+          # latest.yml اجباری است: بدون آن آپدیت مستقیم کار نمی‌کند.
+          LATEST="out/desktop/latest.yml"
+          ls -lh "$APK" "$EXE" "$BLOCKMAP" "$LATEST"
           {
-            echo "## تست‌یار v$VERSION — اندروید (APK)"
+            echo "## تست‌یار v$VERSION — اندروید (APK) و ویندوز (EXE)"
+            echo ""
+            echo "### ویندوز (نصب‌کنندهٔ NSIS)"
+            echo ""
+            echo "دانلود: [\`$EXE_NAME\`](https://github.com/${{ github.repository }}/releases/download/v$VERSION/$EXE_NAME)"
+            echo ""
+            echo "پس از نصب، برنامه از طریق tray زنده می‌ماند تا یادآور پایان آزمون کار کند؛ بستن پنجره برنامه را نمی‌بندد."
+            echo "داخل برنامه: تنظیمات ← «نسخهٔ دسکتاپ (ویندوز)» ← دکمهٔ «بررسی به‌روزرسانی»، «دانلود نسخه جدید» و «آپدیت مستقیم و کم‌حجم»."
+            echo ""
+            echo "⚠️ این نصب‌کننده امضای کد (Code Signing) ندارد؛ ویندوز SmartScreen ممکن است هشدار «More info ← Run anyway» بدهد."
+            echo "آپدیت مستقیم با فایل‌های \`latest.yml\` و \`$EXE_NAME.blockmap\` همین Release کار می‌کند؛ آن‌ها را حذف نکنید."
+            echo ""
+            echo "### اندروید (APK)"
             echo ""
             echo "نصب مستقیم روی گوشی: فایل APK را دانلود کنید، برای مرورگرتان یک‌بار اجازهٔ «نصب اپ‌های ناشناس» را بدهید و نصب کنید."
             echo "نصب روی نسخهٔ قبلی (با همان کلید امضا) داده‌های روی دستگاه را حفظ می‌کند."
             echo "داخل برنامه، بخش تنظیمات هر ۱۵ دقیقه نسخهٔ تازه را بررسی می‌کند."
             if [ "$SIGNED" != "true" ]; then
               echo ""
-              echo "## ⚠️⚠️⚠️ هشدار مهم: این build آزمایشی (debug) است"
+              echo "## ⚠️⚠️⚠️ هشدار مهم: این build اندروید آزمایشی (debug) است"
               echo ""
               echo "**این نسخه امضای انتشار ندارد و فقط برای تست است. برای به‌روزرسانی، باید نسخهٔ قدیمی را حذف کنید و داده‌ها پاک می‌شوند.**"
               echo "برای انتشار درست: هر دو سکرت LP_ANDROID_KEYSTORE_B64 و LP_ANDROID_KEY_PROPS_B64 را در Settings > Secrets and variables > Actions اضافه کنید و از تب Actions، همین workflow را با گزینهٔ force یک‌بار اجرا کنید تا این انتشار با نسخهٔ امضاشده جایگزین شود."
             fi
           } > /tmp/release-notes.md
           if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "انتشار v$VERSION وجود دارد؛ APK جایگزین (clobber) و notes به‌روز می‌شود."
-            # APK قبلی با نام متفاوت (مثلاً debug قبلی) حذف می‌شود تا فقط فایل تازه بماند.
+            echo "انتشار v$VERSION وجود دارد؛ دارایی‌های تازه جایگزین (clobber) و notes به‌روز می‌شود."
+            # فقط دارایی‌های همین نسخه (APK/EXE/blockmap/latest.yml) می‌مانند؛
+            # بقیه (مثلاً APK نسخهٔ debug قبلی) حذف می‌شوند.
             EXISTING=$(gh release view "v$VERSION" --json assets --jq '.assets[].name' || true)
             for ASSET in $EXISTING; do
-              if [ "$ASSET" != "$APK_NAME" ]; then
-                gh release delete-asset "v$VERSION" "$ASSET" --yes || true
-              fi
+              case "$ASSET" in
+                "$APK_NAME"|"$EXE_NAME"|"$EXE_NAME.blockmap"|"latest.yml") ;;
+                *) gh release delete-asset "v$VERSION" "$ASSET" --yes || true ;;
+              esac
             done
-            gh release upload "v$VERSION" "$APK" --clobber
+            gh release upload "v$VERSION" "$APK" "$EXE" "$BLOCKMAP" "$LATEST" --clobber
             gh release edit "v$VERSION" --title "تست‌یار v$VERSION" --notes-file /tmp/release-notes.md
           else
-            gh release create "v$VERSION" "$APK" --title "تست‌یار v$VERSION" --notes-file /tmp/release-notes.md
+            gh release create "v$VERSION" "$APK" "$EXE" "$BLOCKMAP" "$LATEST" --title "تست‌یار v$VERSION" --notes-file /tmp/release-notes.md
           fi

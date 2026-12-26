@@ -65,16 +65,21 @@ replaceInFile('package.json', (text) =>
 // ۲) app-version.json — مرجع اصلی نسخه
 replaceInFile('app-version.json', () => JSON.stringify({ version: newVersion }) + '\n');
 
-// ۳) update-manifest.json — نسخه + لینک APK (testyar-<نسخه>.apk و تگ v<نسخه>)
+// ۳) update-manifest.json — نسخه + لینک APK + لینک نصب‌کنندهٔ ویندوز
+// قاعدهٔ واحد (باگ #۲): تگ = v + نسخهٔ کامل، نام فایل = TestYar-Setup-<نسخهٔ کامل>.exe
 replaceInFile('update-manifest.json', (text) => {
   let out = all(text);
   out = out.replace(/download\/v[^/"]+\/testyar-[^/"]+?\.apk/g,
     `download/v${newVersion}/testyar-${newVersion}.apk`);
+  out = out.replace(/download\/v[^/"]+\/TestYar-Setup-[^/"]+?\.exe/g,
+    `download/v${newVersion}/TestYar-Setup-${newVersion}.exe`);
+  out = out.replace(/"fileName"\s*:\s*"[^"]*\.exe"/, `"fileName": "TestYar-Setup-${newVersion}.exe"`);
+  out = out.replace(/"releasedAt"\s*:\s*"[^"]*"/, `"releasedAt": "${new Date().toISOString().slice(0, 10)}"`);
   return out;
 }, { required: false });
 
 // ۴) ارجاع‌های ?v=<نسخه> در index.html و ثابت نسخه در سرویس‌ورکر/اسکریپت‌ها/پوسته
-for (const rel of ['index.html', 'sw.js', 'js/offline.js', 'js/shell-update.js']) {
+for (const rel of ['index.html', 'sw.js', 'js/offline.js', 'js/shell-update.js', 'js/desktop-shell.js']) {
   replaceInFile(rel, all, { required: rel !== 'js/shell-update.js' });
 }
 

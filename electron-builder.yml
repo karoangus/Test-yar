@@ -1,0 +1,56 @@
+# ── پیکربندی بیلد دسکتاپ ویندوز (electron-builder) ───────────────────────────
+# قاعدهٔ نام‌گذاری (باگ #۲: لینک ۴۰۴):
+#   artifactName = TestYar-Setup-<نسخهٔ کامل>.exe   → TestYar-Setup-4.4.0.exe
+#   تگ ریلیز     = v + نسخهٔ کامل                  → v4.4.0
+#   لینک         = .../releases/download/v4.4.0/TestYar-Setup-4.4.0.exe
+# همین نام‌ها در electron/lib/release.js و update-manifest.json تکرار شده‌اند و
+# tests/desktop.test.js هم‌خوانی هر سه را تضمین می‌کند.
+
+appId: com.karoangus.testyar
+productName: TestYar
+copyright: Copyright © 2026 karoangus
+
+directories:
+  # out/ در .gitignore است؛ فایل‌های بیلد هرگز commit نمی‌شوند.
+  output: out/electron
+
+# فقط همان فایل‌های وب + لایهٔ پوسته. هیچ فایل وبی بازنویسی/تولید نمی‌شود.
+files:
+  - electron/**/*
+  - dist/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}'
+  - '!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}'
+
+# کد امضا ندارد؛ در ویندوز SmartScreen ممکن است هشدار بدهد (صادقانه در README).
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icons/icon-512.png
+  artifactName: TestYar-Setup-${version}.${ext}
+  # هیچ امضای کدی در CI نیست؛ تلاش خودکار برای امضا خاموش می‌شود.
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: TestYar
+  # حذف برنامه، داده‌های آزمون در %APPDATA% را پاک نمی‌کند.
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  artifactName: TestYar-Setup-${version}.${ext}
+
+# electron-updater فید را از همین تنظیم می‌سازد (app-update.yml داخل بسته) و
+# CI هم latest.yml را در همان Release آپلود می‌کند.
+publish:
+  provider: github
+  owner: karoangus
+  repo: Test-yar
+  releaseType: release
