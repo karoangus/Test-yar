@@ -47,12 +47,12 @@ const APP_VERSION = JSON.parse(read('app-version.json')).version;
 // ── قاعدهٔ واحد نسخه و لینک (باگ #۲: ۴۰۴) ────────────────────────────────────
 
 test('قاعدهٔ واحد: تگ = v + نسخهٔ کامل، فایل = TestYar-Setup-<نسخهٔ کامل>.exe', () => {
-  assert.equal(releaseTag('4.6.1'), 'v4.6.1');
-  assert.equal(releaseTag('v4.6.1'), 'v4.6.1', 'v ابتدایی دوبار تکرار نمی‌شود');
-  assert.equal(installerFileName('4.6.1'), 'TestYar-Setup-4.6.1.exe');
+  assert.equal(releaseTag('4.7.0'), 'v4.7.0');
+  assert.equal(releaseTag('v4.7.0'), 'v4.7.0', 'v ابتدایی دوبار تکرار نمی‌شود');
+  assert.equal(installerFileName('4.7.0'), 'TestYar-Setup-4.7.0.exe');
   assert.equal(
-    installerUrl('4.6.1'),
-    'https://github.com/karoangus/Test-yar/releases/download/v4.6.1/TestYar-Setup-4.6.1.exe',
+    installerUrl('4.7.0'),
+    'https://github.com/karoangus/Test-yar/releases/download/v4.7.0/TestYar-Setup-4.7.0.exe',
   );
   // همان باگ قدیمی: نسخهٔ کامل در تگ و «v24.28.0.0»سازی نباید برگردد.
   const url = installerUrl(APP_VERSION);
@@ -63,9 +63,9 @@ test('قاعدهٔ واحد: تگ = v + نسخهٔ کامل، فایل = TestYar
 });
 
 test('compareVersions/isNewerVersion درست و مقاوم به ورودی خراب', () => {
-  assert.equal(compareVersions('4.6.1', '4.3.9'), 1);
-  assert.equal(compareVersions('4.6.1', '4.6.1'), 0);
-  assert.equal(compareVersions('4.3.0', '4.6.1'), -1);
+  assert.equal(compareVersions('4.7.0', '4.3.9'), 1);
+  assert.equal(compareVersions('4.7.0', '4.7.0'), 0);
+  assert.equal(compareVersions('4.3.0', '4.7.0'), -1);
   assert.equal(compareVersions('10.0.0', '9.9.9'), 1);
 });
 
@@ -360,7 +360,7 @@ test('سرو app://: مسیر امن، گارد عبور از مسیر و MIME �
   assert.equal(resolveAssetPath('app://testyar/index.html', root), path.join(root, 'index.html'));
   assert.equal(resolveAssetPath('app://testyar/', root), path.join(root, 'index.html'));
   assert.equal(
-    resolveAssetPath('app://testyar/src/styles/app.css?v=4.6.1', root),
+    resolveAssetPath('app://testyar/src/styles/app.css?v=4.7.0', root),
     path.join(root, 'src/styles/app.css'),
   );
   assert.equal(resolveAssetPath('app://other/index.html', root), null, 'میزبان دیگر رد می‌شود');

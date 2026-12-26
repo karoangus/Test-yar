@@ -19,8 +19,6 @@ import {
   recordedElapsedSeconds,
   pauseDurationMs,
 } from '../../core/timer.js';
-import { canInstall, onInstallAvailable, promptInstall } from '../pwa.js';
-import { toggleTheme, getResolvedTheme, onThemeChange } from '../theme.js';
 
 const RECENT_LIMIT = 6;
 
@@ -28,26 +26,7 @@ export function homeView({ rootEl, store, navigate }) {
   const container = h('div', { class: 'view' });
   rootEl.append(container);
 
-  let installBtn = null;
-  const refreshInstall = () => {
-    if (installBtn) installBtn.hidden = !canInstall();
-  };
-  const unsubInstall = onInstallAvailable(refreshInstall);
-  const unsubTheme = onThemeChange(() => render());
   let tickerCleanup = null;
-
-  function themeButton() {
-    const dark = getResolvedTheme() === 'dark';
-    return h(
-      'button',
-      {
-        class: 'btn btn-ghost btn-sm btn-icon',
-        attrs: { 'aria-label': dark ? 'روشن‌کردن ظاهر' : 'تیره‌کردن ظاهر', title: 'تغییر ظاهر' },
-        onClick: () => toggleTheme(),
-      },
-      icon(dark ? 'sun' : 'moon', 18),
-    );
-  }
 
   function render() {
     clearEl(container);
@@ -76,20 +55,22 @@ export function homeView({ rootEl, store, navigate }) {
       h(
         'nav',
         { class: 'header-actions' },
-        themeButton(),
-        h('a', { class: 'btn btn-ghost btn-sm', href: '#/history' }, icon('chart', 16), h('span', { class: 'hide-xs' }, ' تاریخچه')),
-        (installBtn = h(
-          'button',
+        h(
+          'a',
+          { class: 'btn btn-ghost btn-sm', href: '#/history' },
+          icon('chart', 16),
+          h('span', { class: 'hide-xs' }, ' تاریخچه'),
+        ),
+        // همهٔ تنظیمات (تم، پشتیبان، آفلاین، به‌روزرسانی، نصب) یک‌جا در #/settings
+        h(
+          'a',
           {
-            class: 'btn btn-ghost btn-sm',
-            hidden: !canInstall(),
-            onClick: async () => {
-              const ok = await promptInstall();
-              toast(ok ? 'اپلیکیشن نصب شد.' : 'نصب انجام نشد.', ok ? 'success' : 'info');
-            },
+            class: 'btn btn-ghost btn-sm btn-icon',
+            href: '#/settings',
+            attrs: { 'aria-label': 'تنظیمات', title: 'تنظیمات' },
           },
-          'نصب',
-        )),
+          icon('gear', 18),
+        ),
       ),
     );
 
@@ -372,8 +353,6 @@ export function homeView({ rootEl, store, navigate }) {
 
   return () => {
     unsubStore();
-    unsubInstall();
-    unsubTheme();
     if (tickerCleanup) tickerCleanup();
     container.remove();
   };

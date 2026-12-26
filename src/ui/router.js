@@ -6,6 +6,7 @@ export function parseHash(hash) {
   if (parts.length === 0) return { name: 'home' };
   if (parts[0] === 'new') return { name: 'new' };
   if (parts[0] === 'history') return { name: 'history' };
+  if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'exam' && parts[1]) {
     const id = decodeURIComponent(parts[1]);
     if (parts[2] === 'result') return { name: 'result', id };

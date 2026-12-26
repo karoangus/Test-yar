@@ -18,6 +18,11 @@ function readPref() {
   return PREF.AUTO;
 }
 
+/** انتخاب فعلی کاربر: «auto» | «light» | «dark» (برای صفحهٔ تنظیمات) */
+export function getThemePref() {
+  return readPref();
+}
+
 export function resolveTheme(pref = readPref()) {
   if (pref === PREF.LIGHT || pref === PREF.DARK) return pref;
   try {

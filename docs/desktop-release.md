@@ -15,7 +15,7 @@
 | `electron/lib/release.js` | قاعدهٔ واحد نسخه/تگ/نام فایل/لینک |
 | `electron/lib/protocol.js` | نگاشت `app://testyar/...` به فایل‌های `dist/` با گارد مسیر |
 | `electron/ipc.js` | کانال‌های IPC و اعتبارسنجی `openExternal` |
-| `js/desktop-shell.js` | کارت به‌روزرسانی در تنظیمات (در مرورگر بی‌اثر) |
+| `js/desktop-shell.js` | کارت به‌روزرسانی در بخش «به‌روزرسانی» صفحهٔ تنظیمات `#/settings` (در مرورگر بی‌اثر) |
 | `electron-builder.yml` | بیلد NSIS + فید آپدیت GitHub |
 
 ### چرا `app://` و نه `file://`

@@ -1,12 +1,10 @@
-import { canInstall, onInstallAvailable, promptInstall } from '../src/ui/pwa.js';
 import { toast } from '../src/ui/components.js';
 import { isDesktopShell } from './platform.js';
 
-const LP_APP_VERSION = '4.6.1';
+const LP_APP_VERSION = '4.7.0';
 window.LP_APP_VERSION = LP_APP_VERSION;
 const en = document.documentElement.lang.startsWith('en');
 const t = (fa, english) => en ? english : fa;
-const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 // پوستهٔ دسکتاپ (Electron): همهٔ فایل‌ها از قبل روی دستگاه نصب‌اند و سرویس‌ورکر
 // عمداً خاموش است؛ پس دکمه‌های «ذخیرهٔ آفلاین» آنجا معنا ندارند و قبلاً با خطا
@@ -30,9 +28,8 @@ function webCardHtml() {
   return `<details class="offline-card"><summary>${t('⚙️ آفلاین و اینترنت ملی','⚙️ Offline and national internet')}</summary>
 <p>${t('در اینترنت ملی ممکن است github.io فیلتر باشد؛ تغییر دامنه به ایرانی از داخل برنامه ممکن نیست. پیش از قطع اینترنت برنامه را ذخیره و نصب کنید و سپس از آیکون آن باز کنید.','github.io may be blocked on the national network; the app cannot change its domain to an Iranian one. Save and install the app before disconnection, then open it from its icon.')}</p>
 <p>${t('مرورگر می‌تواند داده‌ها را حذف کند، به‌خصوص در حالت خصوصی یا پس از پاک‌کردن داده‌ها. از تاریخچه پشتیبان بگیرید.','The browser may remove data, especially in private mode or after clearing site data. Export a backup from History.')}</p>
-<p id="storage-status" class="offline-status"></p><p id="offlineStatusText" class="offline-status" role="status"></p><p id="install-status" class="offline-status"></p><p id="settingsVersion"></p>
-<div class="offline-actions"><button class="btn btn-primary" id="save-offline">✅ ${t('ذخیره آفلاین','Save offline')}</button><button class="btn btn-ghost" id="test-offline">🧪 ${t('تست آفلاین','Test offline')}</button><button class="btn btn-ghost" id="install-offline">📲 ${t('نصب روی گوشی','Install on phone')}</button></div>
-<p id="install-guide">${t('برای نصب: در اندروید از منوی مرورگر «نصب برنامه» و در آیفون از Share سپس Add to Home Screen استفاده کنید.','To install: use Install app in the Android browser menu, or Share then Add to Home Screen on iPhone.')}</p></details>`;
+<p id="storage-status" class="offline-status"></p><p id="offlineStatusText" class="offline-status" role="status"></p><p id="settingsVersion"></p>
+<div class="offline-actions"><button class="btn btn-primary" id="save-offline">✅ ${t('ذخیره آفلاین','Save offline')}</button><button class="btn btn-ghost" id="test-offline">🧪 ${t('تست آفلاین','Test offline')}</button></div></details>`;
 }
 
 function renderOfflineCard() {
@@ -250,50 +247,15 @@ window.lpTestOffline = async () => {
   } catch (error) { reportError(error); return false; }
 };
 
-function updateInstall() {
-  if (desktop) return;
-  const install = document.getElementById('install-offline');
-  const status = document.getElementById('install-status');
-  if (install) install.hidden = standalone();
-  if (status) {
-    status.textContent = standalone()
-      ? t('برنامه در حالت نصب‌شده باز است.', 'The app is running installed.')
-      : t('برنامه در حالت مرورگر باز است؛ از راهنمای نصب استفاده کنید.', 'The app is running in the browser; see the installation guide.');
-  }
-}
-
-window.lpCanInstall = () => !desktop && !standalone() && canInstall();
-
-window.lpTriggerInstall = async () => {
-  const guide = document.getElementById('install-guide');
-  if (desktop || standalone()) return;
-  if (!canInstall()) {
-    guide?.scrollIntoView({ block: 'nearest' });
-    toast(t('از راهنمای نصب زیر استفاده کنید.','Use the installation guide below.'), 'info');
-    return;
-  }
-  const ok = await promptInstall();
-  toast(ok ? t('درخواست نصب پذیرفته شد.','Install request accepted.') : t('نصب انجام نشد.','Installation was not completed.'), ok ? 'success' : 'info');
-  updateInstall();
-};
-
 function bindWebButtons() {
   const save = document.getElementById('save-offline');
   const test = document.getElementById('test-offline');
-  const install = document.getElementById('install-offline');
   if (save) save.onclick = () => window.lpEnsureOfflineReady();
   if (test) test.onclick = () => window.lpTestOffline();
-  if (install) install.onclick = () => window.lpTriggerInstall();
-  onInstallAvailable(updateInstall);
-  window.addEventListener('appinstalled', updateInstall);
-  updateInstall();
   ensurePersist(true);
 }
 
-if (desktop) {
-  // هیچ دکمه‌ای برای ذخیره/تست/نصب وجود ندارد؛ پس هیچ خطایی هم ممکن نیست.
-  window.lpCanInstall = () => false;
-} else {
+if (!desktop) {
   // پشتیبان برای حالتی که سرویس‌ورکر بعد از بارگذاری کنترل را بگیرد.
   window.addEventListener('pageshow', () => { if (!desktop) refreshCacheStatus(); });
 }

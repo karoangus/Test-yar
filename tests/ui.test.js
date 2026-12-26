@@ -354,20 +354,23 @@ test('سناریو ۱۱: میان‌بُرهای کیبورد ۱ تا ۴ و جا
   assert.equal($$('.question-card')[0].querySelector('.btn-clear').hidden, true);
 });
 
-test('سناریو ۱۲: تغییر تم روشن/تیره و ماندگاری آن', async () => {
+test('سناریو ۱۲: تغییر تم روشن/تیره و ماندگاری آن (از صفحهٔ تنظیمات)', async () => {
+  // یادداشت تغییر (v4.7.0): به‌درخواست کاربر همهٔ تنظیمات (از جمله تم) به صفحهٔ
+  // #/settings منتقل شدند و دکمهٔ تم از سربرگ خانه برداشته شد؛ این تست هم همان
+  // مسیر کاربر واقعی را دنبال می‌کند (تنظیمات → انتخاب تم → ناوبری).
   app.destroy();
   const themeStore = freshStore();
   app = createApp({ rootEl: document.getElementById('app'), store: themeStore });
-  W.location.hash = '#/';
+  W.location.hash = '#/settings';
   await settle();
 
   const before = document.documentElement.dataset.theme;
-  click($('.app-header .btn-icon'));
+  const target = before === 'dark' ? 'light' : 'dark';
+  click($$('.settings-card .segmented-btn').find((b) => b.dataset.value === target));
   await settle();
   const after = document.documentElement.dataset.theme;
-  assert.notEqual(after, before, 'تم تغییر می‌کند');
-  assert.ok(['light', 'dark'].includes(after));
-  assert.equal(W.localStorage.getItem(THEME_KEY), after, 'انتخاب کاربر ذخیره می‌شود');
+  assert.equal(after, target, 'تم تغییر می‌کند');
+  assert.equal(W.localStorage.getItem(THEME_KEY), target, 'انتخاب کاربر ذخیره می‌شود');
 
   // صفحه‌های دیگر هم تم فعلی را نشان می‌دهند
   W.location.hash = '#/history';
@@ -439,8 +442,11 @@ test('سناریو ۱۳: جست‌وجو، فیلتر، تکرار و حذف ب�
   assert.equal(hStore.all().length, 3, 'آزمون بازگردانده شد');
   assert.ok(hStore.all().some((e) => e.name === targetName));
 
-  assert.ok(buttonWith('.toolbar .btn', 'پشتیبان‌گیری'), 'دکمهٔ پشتیبان‌گیری موجود است');
-  assert.ok(buttonWith('.toolbar .btn', 'بازگردانی پشتیبان'), 'دکمهٔ بازگردانی پشتیبان موجود است');
+  // یادداشت تغییر (v4.7.0): دکمه‌های پشتیبان‌گیری/بازگردانی به صفحهٔ تنظیمات
+  // منتقل شدند (درخواست کاربر: تنظیمات پراکنده نباشد)؛ تاریخچه فقط راهنما دارد
+  // و خودِ دکمه‌ها در tests/settings.test.js بررسی می‌شوند.
+  assert.equal(buttonWith('.toolbar button', 'پشتیبان‌گیری'), undefined, 'دکمهٔ پشتیبان از تاریخچه برداشته شد');
+  assert.ok($('.toolbar a[href="#/settings"]'), 'راهنمای رفتن به تنظیمات در تاریخچه');
 
   // آزمون در جریان با تایمر زنده روی کارت
   hStore.startExam(a.id);

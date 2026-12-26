@@ -112,7 +112,7 @@ export function createDragScroll(options = {}) {
     : DRAG_SENSITIVITY;
   const root = doc.documentElement;
   const view = doc.defaultView ?? win;
-  // ریشهٔ باگ v4.6.1: با preventDefault روی `pointerdown` کروم رویداد
+  // ریشهٔ باگ v4.7.0: با preventDefault روی `pointerdown` کروم رویداد
   // سازگاریِ `mousedown` را اصلاً نمی‌فرستد، پس درگ با ماوس هرگز شروع نمی‌شد
   // («کلا کار نمی‌کند»). اکنون خودِ رویدادهای pointer منبع اصلی درگ‌اند و
   // ماوس فقط پشتیبان و مسدودکننده است.
