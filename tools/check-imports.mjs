@@ -31,6 +31,18 @@ function checkModule(file) {
 // ماژول‌ها از نقطهٔ ورود
 checkModule('src/main.js');
 checkModule('js/offline.js');
+checkModule('js/shell-notifications.js');
+checkModule('js/shell-update.js');
+checkModule('js/desktop-shell.js');
+
+// پوستهٔ دسکتاپ (Electron): همان importهای نسبی، بدون نیاز به بستهٔ electron
+checkModule('electron/main.js');
+checkModule('electron/updater.js');
+checkModule('electron/notifications.js');
+checkModule('electron/ipc.js');
+checkModule('electron/lib/release.js');
+checkModule('electron/lib/update-state.js');
+checkModule('electron/lib/protocol.js');
 
 // فایل‌های مرجع‌دهی‌شده در index.html
 const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');

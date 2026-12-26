@@ -37,11 +37,14 @@ js/offline.js، ارجاع‌های `?v=` در index.html، update-manifest.json
 versionName/versionCode اندروید). برای همه با یک دستور:
 
 ```bash
-node scripts/bump-version.mjs          # 4.3.0 → 4.4.0 و versionCode +۱
-node scripts/bump-version.mjs patch    # 4.3.0 → 4.3.1
+npm run bump                            # 4.4.0 → 4.5.0 و versionCode +۱
+npm run bump -- patch                   # 4.4.0 → 4.4.1
 ```
 
-بعد: `npm test`، سپس commit و push روی `main`. workflow خودش انتشار می‌دهد.
+همین اسکریپت نسخهٔ لینک‌های `update-manifest.json` (هم APK و هم نصب‌کنندهٔ ویندوز)، نسخهٔ کش
+سرویس‌ورکر و نسخهٔ اندروید را هم به‌روز می‌کند. بعد: `npm test`، سپس commit و push روی
+`main`. workflow خودش انتشار APK و EXE را انجام می‌دهد (راهنمای دسکتاپ:
+[desktop-release.md](desktop-release.md)).
 
 ## workflow
 

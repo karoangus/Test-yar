@@ -1,18 +1,31 @@
 {
   "name": "test-yar",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": true,
   "type": "module",
+  "main": "electron/main.js",
   "description": "تست‌یار — وب‌اپ فارسی و راست‌به‌چپ ساخت، برگزاری و تصحیح آزمون‌های تستی چهارگزینه‌ای",
+  "author": "karoangus",
+  "license": "MIT",
+  "homepage": "https://github.com/karoangus/Test-yar",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/karoangus/Test-yar.git"
+  },
   "scripts": {
     "start": "node tools/server.js",
     "test": "node --test tests/*.test.js",
     "check": "node tools/check-imports.mjs",
     "stage": "node scripts/stage-web.mjs",
-    "cap:sync": "node scripts/stage-web.mjs && npx cap sync android"
+    "cap:sync": "node scripts/stage-web.mjs && npx cap sync android",
+    "electron:dev": "node scripts/stage-web.mjs && electron .",
+    "electron:build": "node scripts/stage-web.mjs && electron-builder --win nsis --publish never",
+    "bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.2",
+    "electron": "^38.8.6",
+    "electron-builder": "^26.18.0",
     "jsdom": "^24.1.3"
   },
   "dependencies": {
@@ -20,6 +33,7 @@
     "@capacitor/app": "^8.1.3",
     "@capacitor/browser": "^8.0.6",
     "@capacitor/core": "^8.7.2",
-    "@capacitor/local-notifications": "^8.3.2"
+    "@capacitor/local-notifications": "^8.3.2",
+    "electron-updater": "^6.8.11"
   }
 }

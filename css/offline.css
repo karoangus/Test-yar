@@ -13,3 +13,8 @@ html.lp-perf *, html.lp-perf *::before, html.lp-perf *::after { backdrop-filter:
 .shell-card { border-top:1px solid #8885; margin-top:1rem; padding-top:1rem; }
 .shell-card h3 { margin:.2rem 0 .5rem; }
 .shell-status { line-height:1.9; }
+
+/* پوستهٔ دسکتاپ (Electron): نوار پیشرفت دانلود نسخهٔ جدید */
+.shell-progress { width:100%; height:.55rem; border-radius:999px; background:#8883; overflow:hidden; margin:.5rem 0 .25rem; }
+.shell-progress-bar { width:0; height:100%; border-radius:999px; background:var(--primary,#4f46e5); transition:width .2s ease; }
+@media (prefers-reduced-motion: reduce) { .shell-progress-bar { transition:none; } }
