@@ -81,3 +81,13 @@ html[data-theme='light'] {
 html.lp-perf ::-webkit-scrollbar-thumb {
   transition: none;
 }
+
+/* ── درگ اسکرول با راست‌کلیک (js/drag-scroll.js) ──────────────────────────────
+   وقتی درگ فعال است: نشانگر «چنگ» و انتخاب متن خاموش می‌شود تا کشیدنِ روی
+   دکمه‌ها/متن‌ها اسکرول تمیز بدهد و انتخاب متن ناخواسته شروع نشود. */
+html.drag-scrolling,
+html.drag-scrolling * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}

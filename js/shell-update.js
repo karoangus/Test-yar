@@ -5,9 +5,9 @@
 // در مرورگر سیستم باز می‌کند. نصب روی نسخهٔ قبلی با همان کلید امضا داده‌ها را
 // حفظ می‌کند. نبود manifest (مثلاً اینترنت ملی) فقط یادآوری مؤدبانه است — کرش نه.
 
-import { isNativeAndroid } from './shell-notifications.js';
+import { isNativeAndroid } from './platform.js';
 
-export const CURRENT_VERSION = '4.4.0';
+export const CURRENT_VERSION = '4.5.0';
 export const MANIFEST_URL = 'https://karoangus.github.io/Test-yar/update-manifest.json';
 export const RELEASES_URL = 'https://github.com/karoangus/Test-yar/releases/latest';
 export const CHECK_INTERVAL_MS = 15 * 60_000;

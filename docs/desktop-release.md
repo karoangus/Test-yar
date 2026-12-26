@@ -8,15 +8,14 @@
 
 | فایل | نقش |
 |------|-----|
-| `electron/main.js` | پنجره، tray، `app://` protocol، اعلان از main، آپدیت، IPC |
+| `electron/main.js` | پنجره، `app://` protocol، آپدیت، IPC (بدون tray و بدون اعلان) |
 | `electron/preload.cjs` | پل امن (`contextBridge`) — فقط ۷ متد مشخص |
 | `electron/updater.js` | اتصال electron-updater به ماشین حالت (watchdog ۹۰ ثانیه) |
 | `electron/lib/update-state.js` | ماشین حالت خالص آپدیت (بدون Electron، تست‌پذیر) |
 | `electron/lib/release.js` | قاعدهٔ واحد نسخه/تگ/نام فایل/لینک |
 | `electron/lib/protocol.js` | نگاشت `app://testyar/...` به فایل‌های `dist/` با گارد مسیر |
-| `electron/notifications.js` | اعلان با `Notification` الکترون (نه اعلان وب) |
 | `electron/ipc.js` | کانال‌های IPC و اعتبارسنجی `openExternal` |
-| `js/desktop-shell.js` | کارت تنظیمات + موتور یادآور در رندرر (در مرورگر بی‌اثر) |
+| `js/desktop-shell.js` | کارت به‌روزرسانی در تنظیمات (در مرورگر بی‌اثر) |
 | `electron-builder.yml` | بیلد NSIS + فید آپدیت GitHub |
 
 ### چرا `app://` و نه `file://`
@@ -29,12 +28,12 @@
 > یک سرویس‌ورکر می‌تواند نسخهٔ کش‌شدهٔ قدیمی را روی نسخهٔ نصب‌شده سوار کند.
 > مسیر وب/PWA مثل قبل سرویس‌ورکر کامل دارد.
 
-## رفتار tray
+## چرخهٔ عمر پنجره (بدون tray)
 
-- بستن پنجره (X) = **پنهان‌شدن در tray**؛ برنامه نمی‌بندد تا تایمر آزمون و
-  یادآور پایان آزمون زنده بمانند.
-- خروج واقعی فقط از منوی tray → «خروج».
-- `win.webContents.setBackgroundThrottling(false)` تا تایمرها در پس‌زمینه کند نشوند.
+- **بستن پنجره (X) = خروج کامل برنامه** (`window-all-closed` → `app.quit()`)؛
+  هیچ پردازه‌ای در سینی سیستم (system tray) نمی‌ماند.
+- `win.webContents.setBackgroundThrottling(false)` برای وقتی پنجره باز ولی
+  پشت پنجره‌های دیگر است (تایمر آزمون کند نشود).
 - اجرای دوم برنامه پنجرهٔ همان اجرای اول را جلو می‌آورد (`requestSingleInstanceLock`).
 
 ## قاعدهٔ واحد نسخه (باگ ۴۰۴ برنگردد)
@@ -71,10 +70,10 @@ CI نبود آن را خطا می‌داند (`فایل لازم بیلد پید
 
 ## اعلان‌ها
 
-اعلان از **main process** با `new Notification()` الکترون زده می‌شود
-(`app.setAppUserModelId('com.karoangus.testyar')` برای هویت اعلان ویندوز).
-رندرر اول `nativeNotify` را می‌خواهد و اگر نشد به اعلان وب برمی‌گردد.
-دکمهٔ «ارسال اعلان آزمایشی» در تنظیمات ← «اعلان ویندوز» هست.
+**حذف شده‌اند (v4.5.0):** نه `new Notification()` در main، نه fallback اعلان وب در
+رندرر، نه موتور یادآور و نه دکمهٔ «ارسال اعلان آزمایشی». کانال IPC `notify` و متد
+`nativeNotify` پل preload هم برداشته شدند (`app.setAppUserModelId` فقط برای هویت
+اپ در ویندوز می‌ماند).
 
 ## CI
 

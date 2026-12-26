@@ -79,7 +79,7 @@ replaceInFile('update-manifest.json', (text) => {
 }, { required: false });
 
 // ۴) ارجاع‌های ?v=<نسخه> در index.html و ثابت نسخه در سرویس‌ورکر/اسکریپت‌ها/پوسته
-for (const rel of ['index.html', 'sw.js', 'js/offline.js', 'js/shell-update.js', 'js/desktop-shell.js']) {
+for (const rel of ['index.html', 'sw.js', 'js/offline.js', 'js/shell-update.js', 'js/desktop-shell.js', 'js/drag-scroll.js', 'js/platform.js']) {
   replaceInFile(rel, all, { required: rel !== 'js/shell-update.js' });
 }
 

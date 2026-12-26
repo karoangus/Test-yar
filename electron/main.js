@@ -6,11 +6,10 @@
 //  • طرح app://testyar/ به‌جای file://  → ماژول‌های ES از file:// به‌خاطر CORS
 //    رد می‌شوند و برنامه سفید می‌ماند؛ origin پایدار هم یعنی localStorage
 //    بین اجراها نمی‌پرد.
-//  • بستن پنجره = پنهان‌شدن در tray → یادآور پایان آزمون و تایمرها زنده می‌مانند.
-//  • setBackgroundThrottling(false) → تایمر در پس‌زمینه کند/متوقف نشود.
-//  • اعلان از همین‌جا (کلاس Notification الکترون) → اعلان وب در اپ بسته‌شده
-//    قابل اعتماد نیست.
-//  • app.setAppUserModelId(APP_ID) → هویت اعلان ویندوز و اتصالش به Shortcut.
+//  • بدون سینی سیستم (به‌درخواست کاربر): بستن پنجره = بستن برنامه. هیچ پردازه‌ای
+//    در پس‌زمینه/سیستم‌تری نمی‌ماند.
+//  • سیستم اعلان کامل حذف شده است (نه اعلان ویندوز، نه اعلان وب).
+//  • setBackgroundThrottling(false) → تایمر آزمون هنگام کمینه‌شدن پنجره کند نشود.
 //  • آپدیت: electron-updater با autoDownload=false + watchdog ۹۰ ثانیه‌ای.
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -18,18 +17,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-  BrowserWindow,
-  Menu,
-  Notification,
-  Tray,
-  app,
-  dialog,
-  ipcMain,
-  nativeImage,
-  protocol,
-  shell,
-} from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, protocol, shell } from 'electron';
 import electronUpdater from 'electron-updater';
 
 import {
@@ -43,7 +31,6 @@ import {
   isAllowedExternalUrl,
 } from './lib/release.js';
 import { contentTypeFor, resolveAssetPath } from './lib/protocol.js';
-import { createNotifier } from './notifications.js';
 import { createUpdaterController } from './updater.js';
 import { registerIpcHandlers } from './ipc.js';
 
@@ -62,8 +49,6 @@ const ICON_CANDIDATES = [
 ];
 
 let mainWindow = null;
-let tray = null;
-let isQuitting = false;
 let updater = null;
 let iconCache;
 let ipcDisposer = null;
@@ -85,16 +70,6 @@ function appIcon() {
     }
   }
   return iconCache;
-}
-
-function trayIcon() {
-  const image = appIcon();
-  if (!image) return null;
-  try {
-    return image.resize({ width: 16, height: 16 });
-  } catch {
-    return image;
-  }
 }
 
 function safeInstallerUrl(version) {
@@ -144,26 +119,14 @@ function createMainWindow() {
     },
   });
 
-  // تایمرهای آزمون در پس‌زمینه (tray) کند نشوند.
+  // تایمرهای آزمون هنگام کمینه‌شدن پنجره کند نشوند.
   mainWindow.webContents.setBackgroundThrottling(false);
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
   });
 
-  // بستن پنجره (X) = پنهان‌شدن در tray؛ خروج فقط از منوی tray.
-  mainWindow.on('close', (event) => {
-    if (isQuitting) return;
-    // اگر tray ساخته نشده باشد (مثلاً آیکون در دسترس نبود)، پنهان‌کردن یعنی
-    // برنامهٔ گم‌شده؛ در آن حالت بستن پنجره واقعاً برنامه را می‌بندد.
-    if (!tray) {
-      isQuitting = true;
-      return;
-    }
-    event.preventDefault();
-    mainWindow.hide();
-  });
-
+  // بدون سینی سیستم: بستن پنجره برنامه را می‌بندد (پردازهٔ بی‌صاحب نمی‌ماند).
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -186,41 +149,6 @@ function createMainWindow() {
   });
 
   mainWindow.loadURL(APP_ENTRY_URL);
-}
-
-// ── tray ────────────────────────────────────────────────────────────────────
-function createTray() {
-  const image = trayIcon();
-  if (!image) return;
-  try {
-    tray = new Tray(image);
-  } catch (error) {
-    console.error('[tray]', error);
-    return;
-  }
-  tray.setToolTip(PRODUCT_NAME_FA);
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: `نمایش ${PRODUCT_NAME_FA}`, click: () => showMainWindow() },
-      {
-        label: 'بررسی به‌روزرسانی',
-        click: () => {
-          showMainWindow();
-          updater?.checkForUpdates();
-        },
-      },
-      { type: 'separator' },
-      {
-        label: 'خروج',
-        click: () => {
-          isQuitting = true;
-          app.quit();
-        },
-      },
-    ]),
-  );
-  // دوبار کلیک روی آیکون tray = نمایش پنجره
-  tray.on('double-click', () => showMainWindow());
 }
 
 // ── سرو فایل‌های dist روی app:// ────────────────────────────────────────────
@@ -259,14 +187,6 @@ async function bootstrap() {
 
   protocol.handle(APP_SCHEME, handleAppRequest);
 
-  const notifier = createNotifier({
-    Notification,
-    getWindow: () => mainWindow,
-    getIcon: () => appIcon() ?? undefined,
-    isSupported: () => Notification.isSupported(),
-    log: (error) => console.error('[notify]', error),
-  });
-
   updater = createUpdaterController({
     autoUpdater,
     currentVersion: app.getVersion(),
@@ -277,12 +197,10 @@ async function bootstrap() {
   });
 
   createMainWindow();
-  createTray();
 
   ipcDisposer?.();
   ipcDisposer = registerIpcHandlers({
     ipcMain,
-    notifier,
     updater,
     getInfo: () => ({
       name: PRODUCT_NAME_FA,
@@ -305,7 +223,7 @@ async function bootstrap() {
 }
 
 // ── چرخهٔ عمر برنامه ───────────────────────────────────────────────────────
-app.setAppUserModelId(APP_ID); // هویت اعلان ویندوز
+app.setAppUserModelId(APP_ID); // شناسهٔ پایدار ویندوز (Shortcut/Taskbar)
 
 // باید پیش از ready ثبت شود؛ service worker برای اپ محلی لازم نیست و عمداً
 // خاموش است تا نسخهٔ کش‌شدهٔ قدیمی روی نسخهٔ نصب‌شده سوار نشود.
@@ -326,19 +244,19 @@ protocol.registerSchemesAsPrivileged([
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
-  // اجرای دوم فقط پنجرهٔ اجرای قبلی را جلو می‌آورد (وضعیت و تایمرها یکی می‌مانند).
+  // اجرای دوم فقط پنجرهٔ اجرای قبلی را جلو می‌آورد (وضعیت و تایمرها یکی می‌ماند).
   app.quit();
 } else {
   app.on('second-instance', () => showMainWindow());
 
   app.on('before-quit', () => {
-    isQuitting = true;
     updater?.dispose();
   });
 
-  // با بستن پنجره برنامه نمی‌میرد (tray)؛ پس window-all-closed هم برنامه را نمی‌بندد.
+  // بدون سینی سیستم هیچ پنجرهٔ پنهانی وجود ندارد؛ پس با بستن آخرین پنجره برنامه
+  // واقعاً تمام می‌شود (هیچ پردازه‌ای در پس‌زمینه نمی‌ماند).
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin' && isQuitting) app.quit();
+    app.quit();
   });
 
   app.on('activate', () => showMainWindow());
